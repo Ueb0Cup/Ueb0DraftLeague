@@ -1436,11 +1436,13 @@ async function doExport(withWarnings) {
   if (!state.sets.length) { toast('Añade o importa algún Pokémon primero.'); return; }
   V = validateAll();
   if (V.errors) {
-    modal('Corrige esto antes de exportar', `<p>Hay ${V.errors} ${V.errors === 1 ? 'error' : 'errores'}. Pulsa Ir para ir al campo.</p>${issuesListHTML(true)}`, [{label: 'Cerrar', pri: true}]);
+    const img = await statusPreview();
+    modal('Corrige esto antes de exportar', `<p>Hay ${V.errors} ${V.errors === 1 ? 'error' : 'errores'}. Pulsa Ir para ir al campo.</p>${img}${issuesListHTML(true)}`, [{label: 'Cerrar', pri: true}]);
     return;
   }
   if (V.warnings && !withWarnings) {
-    modal('Exportar con avisos', `<p>Hay ${V.warnings} ${V.warnings === 1 ? 'aviso' : 'avisos'}. El equipo se exporta tal cual: al importarlo, Showdown completará lo que falta. En la imagen saldrá en amarillo con el símbolo de precaución.</p>${issuesListHTML(false)}`, [
+    const img = await statusPreview();
+    modal('Exportar con avisos', `<p>Hay ${V.warnings} ${V.warnings === 1 ? 'aviso' : 'avisos'}. El equipo se exporta tal cual: al importarlo, Showdown completará lo que falta. En la imagen saldrá en amarillo con el símbolo de precaución.</p>${img}${issuesListHTML(false)}`, [
       {label: 'Revisarlos'},
       {label: 'Exportar igual', pri: true, run: () => { setTimeout(() => doExport(true)); }},
     ]);
@@ -1471,7 +1473,7 @@ async function doExport(withWarnings) {
     ? `<div class="linkbox"><p class="lb-t">Enlace para compartir</p><p>Abre el equipo en la web de la liga. El equipo va dentro del enlace: no se sube a ningún sitio.</p><p class="lb-acts"><button data-act="copylink">Copiar enlace</button> <a href="${esc(lastLink)}" target="_blank" rel="noopener">Abrir en la web</a></p></div>`
     : '';
   modal('Exportado', `${where}${linkPart}${imgPart}
-    <p><button data-act="copy">Copiar texto</button></p>
+    <p><button data-act="copy">Copiar texto</button> <button data-act="copyimg">Copiar imagen de validación</button></p>
     <textarea id="exp-text" readonly aria-label="Texto para Showdown">${esc(text)}</textarea>`, [{label: 'Cerrar', pri: true}]);
 }
 
