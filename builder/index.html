@@ -59,9 +59,11 @@ button.pri{background:var(--blue);border-color:var(--blue);color:light-dark(#fff
   <div class="brand">
     <h1>Ueb0 Builder</h1>
     <p id="brand-sub"></p>
+    <p id="plazo" hidden></p>
     <div class="modes" role="group" aria-label="Modo"><button data-mode="udl">UDL temporada 2</button><button data-mode="gen">General</button></div>
   </div>
   <div class="acts">
+    <div class="acct" id="acct" hidden></div>
     <button class="stamp" id="stamp" aria-live="polite"></button>
     <button id="btnImport">Importar</button>
     <button class="pri" id="btnExport">Exportar export.txt</button>
@@ -103,6 +105,21 @@ main{display:grid;grid-template-columns:300px minmax(0,1fr);gap:20px;align-items
 .players button{width:100%;display:flex;justify-content:space-between;align-items:center;gap:12px;border:0;border-radius:0;background:transparent;text-align:left;padding:0 16px;min-height:52px;font-size:18px}
 .players button:hover{background:var(--sel)}
 .players span{font-weight:400;color:var(--mute);font-size:14px}
+.players button:disabled{opacity:1;color:var(--mute);cursor:default}
+.players button:disabled:hover{background:transparent}
+.players .ok{color:var(--green);font-weight:700}
+#plazo{margin:8px 0 0;font-weight:700;color:var(--ink)}
+#plazo a{color:var(--blue)}
+.acct{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.acct .who{display:flex;align-items:center;gap:8px;font-weight:700}
+.acct img{width:32px;height:32px;border-radius:50%;background:var(--field)}
+.acct .who small{display:block;font-weight:400;color:var(--mute);font-size:13px;line-height:1.1}
+button.discord{background:#5865F2;border-color:#5865F2;color:#fff}
+button.discord:hover{filter:brightness(1.08);border-color:#5865F2}
+.roster .foot .pub{flex:1 1 100%;margin:0 0 4px;font-size:14px;color:var(--mute)}
+.roster .foot .pub b{color:var(--green)}
+.roster .foot .pub.no b{color:var(--amber)}
+.netmsg{margin:12px 16px 0;font-size:14px;color:var(--red)}
 </style>
 <main class="wrap">
   <aside class="roster" aria-label="Lista de Pokémon">
@@ -684,13 +701,32 @@ function megaOf(set, sp) {
 }
 
 const SUB_UDL = 'Ueb0 Draft League, temporada 2. Formato Champions con la pool de Pokémon de la Reg. M-A y objetos, movimientos y habilidades de la Reg. M-B. Elige tu nombre, completa los Pokémon de tu draft y exporta el equipo para Showdown.';
+const SUB_UDL_ON = 'Ueb0 Draft League, temporada 2. Formato Champions con la pool de Pokémon de la Reg. M-A y objetos, movimientos y habilidades de la Reg. M-B. Inicia sesión, completa los Pokémon de tu draft y publica tu equipo para el torneo.';
 const SUB_GEN = 'Modo general: lista libre con la pool de Pokémon de la Reg. M-A y objetos, movimientos y habilidades de la Reg. M-B. Edita tus Pokémon y exporta el equipo para Showdown.';
 function renderTop() {
-  $('brand-sub').textContent = isUDL() ? SUB_UDL : SUB_GEN;
+  $('brand-sub').textContent = isUDL() ? (online() ? SUB_UDL_ON : SUB_UDL) : SUB_GEN;
+  renderNet();
   document.querySelectorAll('.modes [data-mode]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mode === store.mode)));
 }
 function renderList() {
   const list = $('list'), foot = $('rfoot');
+  if (isUDL() && online()) {
+    const est = NET.est;
+    const row = j => est ? est.jugadores.find(x => x.nombre === j) : null;
+    if (!NET.me || !NET.me.jugador) {
+      $('ltitle').textContent = 'Participantes';
+      $('count').textContent = '';
+      list.className = 'players';
+      list.innerHTML = UDL.players.map(p => {
+        const r = row(p.name);
+        const taken = r && r.vinculado;
+        const lbl = r && r.entregado ? '<span class="ok">Entregado</span>' : taken ? '<span>Vinculado</span>' : `<span>${p.entries.length} Pokémon</span>`;
+        return `<li><button ${NET.me && !taken ? `data-link="${esc(p.name)}"` : 'disabled'}>${esc(p.name)}${lbl}</button></li>`;
+      }).join('');
+      foot.innerHTML = '';
+      return;
+    }
+  }
   if (isUDL() && !curPlayer()) {
     $('ltitle').textContent = 'Participantes';
     $('count').textContent = '';
@@ -703,7 +739,7 @@ function renderList() {
   $('ltitle').textContent = isUDL() ? curPlayer().name : 'Tu lista';
   $('count').textContent = state.sets.length === 1 ? '1 Pokémon' : `${state.sets.length} Pokémon`;
   foot.innerHTML = isUDL()
-    ? '<button data-act="change">Cambiar de participante</button><button data-act="reset">Reiniciar</button>'
+    ? (online() ? pubLineHTML() + '<button data-act="reset">Reiniciar</button>' : '<button data-act="change">Cambiar de participante</button><button data-act="reset">Reiniciar</button>')
     : '<button data-act="add">Añadir Pokémon</button><button data-act="clear">Vaciar</button>';
   list.innerHTML = state.sets.map((s, i) => {
     const issues = V.per[i] || [];
@@ -720,17 +756,27 @@ function renderList() {
 }
 function renderStamp() {
   const st = $('stamp');
-  if (isUDL() && !curPlayer()) { st.className = 'stamp warn'; st.innerHTML = 'Sin participante<small>Elige tu nombre</small>'; return; }
+  if (isUDL() && !curPlayer()) { st.className = 'stamp warn'; st.innerHTML = online() ? (NET.me ? 'Sin vincular<small>Elige tu nombre</small>' : 'Sin sesión<small>Inicia sesión con Discord</small>') : 'Sin participante<small>Elige tu nombre</small>'; return; }
   if (!state.sets.length) { st.className = 'stamp warn'; st.innerHTML = 'Lista vacía'; return; }
   if (V.errors) { st.className = 'stamp bad'; st.innerHTML = `${V.errors} ${V.errors === 1 ? 'error' : 'errores'}<small>Pulsa para verlos</small>`; return; }
   if (V.warnings) { st.className = 'stamp warn'; st.innerHTML = `${V.warnings} ${V.warnings === 1 ? 'aviso' : 'avisos'}<small>Pulsa para verlos</small>`; return; }
   st.className = 'stamp';
-  st.innerHTML = 'Lista válida<small>Lista para exportar</small>';
+  st.innerHTML = `Lista válida<small>${canPublish() ? 'Lista para publicar' : 'Lista para exportar'}</small>`;
 }
 
 function renderEditor() {
   const ed = $('editor');
   const set = state.sets[state.sel];
+  if (isUDL() && online() && !NET.me) {
+    ed.innerHTML = `<div class="empty"><h2>Inicia sesión</h2><p>Entra con tu cuenta de Discord para preparar tu equipo y publicarlo para el torneo. Solo se usa para saber quién eres.</p>
+      <div class="row"><button class="discord" data-act="login">Iniciar sesión con Discord</button></div>
+      <p>¿Solo quieres probar sets? Usa el modo General.</p></div>`;
+    return;
+  }
+  if (isUDL() && online() && !NET.me.jugador) {
+    ed.innerHTML = `<div class="empty"><h2>Hola, ${esc(NET.me.usuario.nombre)}. ¿Quién eres?</h2><p>Elige tu nombre en la lista de participantes. Tu cuenta de Discord quedará vinculada a ese nombre y solo un administrador podrá cambiarlo.</p></div>`;
+    return;
+  }
   if (isUDL() && !curPlayer()) {
     ed.innerHTML = `<div class="empty"><h2>¿Quién eres?</h2><p>Elige tu nombre en la lista de participantes. Se cargarán los Pokémon de tu draft, con las megapiedras ya equipadas.</p></div>`;
     return;
@@ -1332,6 +1378,25 @@ async function saveExport(text, png, pngName) {
   return {mode: 'download', ...t, img};
 }
 let lastPng = null, lastLink = '';
+async function makeImage(p, pngName) {
+  let png = null;
+  try { png = await renderImage(state.sets, p ? {title: p.name, sub: 'Ueb0 Draft League, temporada 2'} : null); } catch (e) { png = null; }
+  if (lastPng) URL.revokeObjectURL(lastPng.url);
+  lastPng = png ? {blob: png, name: pngName, url: URL.createObjectURL(png)} : null;
+  return png;
+}
+// Para publicar: enlace al visor (con aviso de no compartirlo antes de tiempo) e imagen sin guardar
+async function linkAndImage(text, p) {
+  await makeImage(p, p ? `${p.name} - UDL Temp. 2.png` : 'export.png');
+  try { lastLink = await teamLink(text, p ? p.name : '', p ? 'Ueb0 Draft League, temporada 2' : 'Ueb0 Builder'); } catch (e) { lastLink = ''; }
+  const linkPart = lastLink
+    ? `<div class="linkbox"><p class="lb-t">Tu equipo en la web</p><p>Este enlace lleva tu equipo dentro: no lo compartas hasta la revelación.</p><p class="lb-acts"><button data-act="copylink">Copiar enlace</button> <a href="${esc(lastLink)}" target="_blank" rel="noopener">Abrir en la web</a></p></div>`
+    : '';
+  const imgPart = lastPng
+    ? `<p><button data-act="saveimg">Guardar la imagen</button></p><img class="preview" src="${lastPng.url}" alt="Imagen del equipo al estilo Poképaste">`
+    : '';
+  return {linkPart, imgPart};
+}
 const WEB = 'https://ueb0cup.github.io/Ueb0DraftLeague/';
 // Enlace a la web: el equipo va comprimido dentro del propio enlace (#...)
 async function teamLink(text, title, sub) {
@@ -1341,7 +1406,7 @@ async function teamLink(text, title, sub) {
   return WEB + '#' + btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 async function doExport(withWarnings) {
-  if (isUDL() && !curPlayer()) { toast('Elige primero tu nombre en la lista de participantes.'); return; }
+  if (isUDL() && !curPlayer()) { toast(online() ? (NET.me ? 'Elige primero tu nombre en la lista de participantes.' : 'Inicia sesión con Discord primero.') : 'Elige primero tu nombre en la lista de participantes.'); return; }
   if (!state.sets.length) { toast('Añade o importa algún Pokémon primero.'); return; }
   V = validateAll();
   if (V.errors) {
@@ -1358,11 +1423,8 @@ async function doExport(withWarnings) {
   const text = exportText(state.sets);
   const p = curPlayer();
   const pngName = p ? `${p.name} - UDL Temp. 2.png` : 'export.png';
-  let png = null;
-  try { png = await renderImage(state.sets, p ? {title: p.name, sub: 'Ueb0 Draft League, temporada 2'} : null); } catch (e) { png = null; }
+  const png = await makeImage(p, pngName);
   try { lastLink = await teamLink(text, p ? p.name : '', p ? 'Ueb0 Draft League, temporada 2' : 'Ueb0 Builder'); } catch (e) { lastLink = ''; }
-  if (lastPng) URL.revokeObjectURL(lastPng.url);
-  lastPng = png ? {blob: png, name: pngName, url: URL.createObjectURL(png)} : null;
   let res;
   try { res = await saveExport(text, png, pngName); } catch (e) { res = {mode: 'error', ok: false, msg: 'No se pudo guardar export.txt.', img: {ok: false}}; }
   const img = res.img || {ok: false};
@@ -1387,9 +1449,159 @@ async function doExport(withWarnings) {
     <textarea id="exp-text" readonly aria-label="Texto para Showdown">${esc(text)}</textarea>`, [{label: 'Cerrar', pri: true}]);
 }
 
+/* ---------- Torneo online: iniciar sesión con Discord y publicar ----------
+   Solo en la web de la liga: ajustes.json dice dónde está el servidor. En el .exe o abriendo
+   el archivo, el builder funciona como siempre (elegir nombre y exportar). */
+const NET = {on: false, api: '', ses: '', me: null, est: null, err: ''};
+const LS_SES = 'ueb0-sesion';
+const online = () => NET.on && !NET.err;
+const canPublish = () => online() && isUDL() && !!(NET.me && NET.me.jugador) && !!NET.est && !NET.est.revelado;
+const fmtFecha = iso => new Date(iso).toLocaleString('es-ES', {timeZone: 'Europe/Madrid', day: 'numeric', month: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit'}).replace(',', ' a las');
+async function netInit() {
+  if (SERVER || location.protocol === 'file:' || window.claude) return;
+  try {
+    const a = await fetch('../ajustes.json', {cache: 'no-store'}).then(r => r.ok ? r.json() : null);
+    if (a && typeof a.api === 'string' && /^https?:\/\//.test(a.api)) NET.api = a.api.replace(/\/+$/, '');
+  } catch (e) {}
+  if (!NET.api) return;
+  NET.on = true;
+  const h = new URLSearchParams(location.hash.slice(1));
+  if (h.has('sesion') || h.has('login-error')) {
+    try { if (h.get('sesion')) localStorage.setItem(LS_SES, h.get('sesion')); } catch (e) {}
+    history.replaceState(null, '', location.pathname + location.search);
+  }
+  try { NET.ses = localStorage.getItem(LS_SES) || ''; } catch (e) {}
+  await netRefresh();
+  if (h.get('login-error')) toast(h.get('login-error'));
+  else if (h.get('sesion') && NET.me) toast(NET.me.jugador ? `Sesión iniciada: ${NET.me.jugador}` : 'Sesión iniciada. Ahora elige tu nombre.');
+}
+function dropSession() { NET.ses = ''; NET.me = null; try { localStorage.removeItem(LS_SES); } catch (e) {} }
+async function api(path, body) {
+  const headers = {};
+  if (NET.ses) headers.Authorization = 'Bearer ' + NET.ses;
+  if (body) headers['Content-Type'] = 'application/json';
+  let r;
+  try { r = await fetch(NET.api + path, {method: body ? 'POST' : 'GET', headers, body: body ? JSON.stringify(body) : undefined}); }
+  catch (e) { throw Object.assign(new Error('No se puede conectar con el servidor de la liga. Revisa tu conexión.'), {net: true}); }
+  const j = await r.json().catch(() => ({ok: false, error: `El servidor ha respondido con un error (${r.status}).`}));
+  if (r.status === 401) dropSession();
+  if (!r.ok || j.ok === false) throw Object.assign(new Error(j.error || `Error ${r.status}`), {status: r.status});
+  return j;
+}
+async function netRefresh() {
+  try {
+    const [me, est] = await Promise.all([NET.ses ? api('/api/yo') : Promise.resolve({sesion: false}), api('/api/estado')]);
+    if (!me.sesion) dropSession();
+    NET.me = me.sesion ? me : null; NET.est = est; NET.err = '';
+  } catch (e) {
+    if (e.net || !NET.est) NET.err = e.message;
+  }
+  if (online()) store.udl.player = NET.me && NET.me.jugador ? NET.me.jugador : '';
+  renderAll(); save();
+}
+function netLogin() { location.href = NET.api + '/login'; }
+async function netLogout() {
+  try { await api('/api/salir', {}); } catch (e) {}
+  dropSession();
+  await netRefresh();
+  toast('Sesión cerrada');
+}
+function renderNet() {
+  const acct = $('acct'), plazo = $('plazo');
+  $('btnExport').textContent = canPublish() ? 'Publicar equipo' : 'Exportar export.txt';
+  if (!NET.on) { acct.hidden = true; plazo.hidden = true; return; }
+  acct.hidden = false;
+  if (NET.err) {
+    acct.innerHTML = '<button data-act="retry">Reintentar conexión</button>';
+    plazo.hidden = false;
+    plazo.innerHTML = `<span style="color:var(--red)">${esc(NET.err)}</span> Mientras tanto puedes editar, pero no publicar.`;
+    return;
+  }
+  const u = NET.me && NET.me.usuario;
+  acct.innerHTML = u
+    ? `<span class="who">${u.avatar ? `<img src="https://cdn.discordapp.com/avatars/${esc(u.id)}/${esc(u.avatar)}.png?size=64" alt="">` : ''}<span>${esc(u.nombre)}<small>${esc(NET.me.jugador || 'Sin vincular')}</small></span></span><button data-act="logout">Salir</button>`
+    : '<button class="discord" data-act="login">Iniciar sesión con Discord</button>';
+  plazo.hidden = !NET.est;
+  if (NET.est) plazo.innerHTML = NET.est.revelado
+    ? `Los equipos ya se han revelado. <a href="../">Ver los equipos</a>`
+    : `Plazo para publicar: hasta el ${esc(fmtFecha(NET.est.fecha))}. <a href="../">Ver quién ha entregado</a>`;
+}
+function pubLineHTML() {
+  if (!NET.me || !NET.me.jugador) return '';
+  const e = NET.me.entrega;
+  if (e) return `<p class="pub"><b>Publicado</b> el ${esc(fmtFecha(e.cuando))}${e.estado === 'aviso' ? ', con avisos' : ''}.</p>`;
+  return NET.est && NET.est.revelado ? '<p class="pub no"><b>No publicaste equipo.</b></p>' : '<p class="pub no"><b>Aún sin publicar.</b></p>';
+}
+$('acct').addEventListener('click', e => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  if (b.dataset.act === 'login') netLogin();
+  else if (b.dataset.act === 'logout') netLogout();
+  else if (b.dataset.act === 'retry') { b.disabled = true; netRefresh(); }
+});
+function askLink(name) {
+  modal(`¿Eres ${name}?`, `<p>Tu cuenta de Discord <b>${esc(NET.me.usuario.nombre)}</b> quedará vinculada a <b>${esc(name)}</b>. Solo un administrador podrá cambiarlo después.</p>`, [
+    {label: 'No'},
+    {label: `Sí, soy ${name}`, pri: true, run: () => { setTimeout(async () => {
+      try { await api('/api/vincular', {jugador: name}); await netRefresh(); toast(`Cuenta vinculada a ${name}`); const f = document.querySelector('#list .pick'); if (f) f.focus(); }
+      catch (e) { modal('No se ha podido vincular', `<p class="err-line">${esc(e.message)}</p>`, [{label: 'Cerrar', pri: true}]); netRefresh(); }
+    }); }},
+  ]);
+}
+let lastStatus = null;
+async function statusPreview() {
+  let r = null;
+  try { r = await renderStatusImage(); } catch (e) {}
+  if (lastStatus) URL.revokeObjectURL(lastStatus.url);
+  lastStatus = r ? {...r, url: URL.createObjectURL(r.blob)} : null;
+  return lastStatus ? `<img class="preview" src="${lastStatus.url}" alt="Estado del equipo"><p><button data-act="copyimg">Copiar imagen</button></p>` : '';
+}
+async function doPublish() {
+  if (!state.sets.length) return;
+  V = validateAll();
+  const img = await statusPreview();
+  if (V.errors) {
+    modal('Equipo no válido', `<p>Con errores no se puede publicar. Corrígelos: pulsa Ir para ir al campo.</p>${img}${issuesListHTML(false)}`, [{label: 'Cerrar', pri: true}]);
+    return;
+  }
+  const prev = NET.me.entrega;
+  const when = fmtFecha(NET.est.fecha);
+  modal('¿Publicar el equipo para el torneo?', `${img}
+    <p>${V.warnings ? 'Tiene avisos: se publicará tal cual y, al importarlo, Showdown completará lo que falta.' : 'El equipo es válido.'}
+    Nadie podrá verlo hasta el <b>${esc(when)}</b>.</p>
+    <p>${prev ? `Sustituirá al que publicaste el ${esc(fmtFecha(prev.cuando))}.` : 'Hasta esa hora puedes volver a publicarlo: el nuevo sustituye al anterior.'}</p>
+    ${V.warnings ? issuesListHTML(false) : ''}`, [
+    {label: 'No'},
+    {label: 'Sí, publicar', pri: true, run: () => { setTimeout(publishNow); }},
+  ]);
+}
+async function publishNow() {
+  const text = exportText(state.sets);
+  const p = curPlayer();
+  let r;
+  try { r = await api('/api/entregar', {texto: text, estado: V.warnings ? 'aviso' : 'valido'}); }
+  catch (e) {
+    const relog = e.status === 401;
+    modal('No se ha publicado', `<p class="err-line">${esc(e.message)}</p><p>Tu equipo sigue aquí, no se ha perdido nada.</p>`,
+      relog ? [{label: 'Cerrar'}, {label: 'Iniciar sesión con Discord', pri: true, run: netLogin}] : [{label: 'Cerrar', pri: true}]);
+    if (relog) netRefresh();
+    return;
+  }
+  NET.me.entrega = {cuando: r.cuando, estado: V.warnings ? 'aviso' : 'valido', texto: text};
+  renderList();
+  const saved = await saveFile('export.txt', text);
+  const {linkPart, imgPart} = await linkAndImage(text, p);
+  modal('Equipo publicado', `<div class="where"><p class="big">Publicado para el torneo</p>
+      <p>Se revelará el ${esc(fmtFecha(r.fecha))}. Hasta entonces nadie más puede verlo.</p>
+      <p>${saved.ok ? 'export.txt está en tu carpeta Descargas: pégalo en Showdown con Import/Export.' : esc(saved.msg || 'No se pudo guardar export.txt: copia el texto de abajo.')}</p></div>
+    ${linkPart}${imgPart}
+    <p><button data-act="copy">Copiar texto</button></p>
+    <textarea id="exp-text" readonly aria-label="Texto para Showdown">${esc(text)}</textarea>`, [{label: 'Cerrar', pri: true}]);
+}
+
 /* ---------- Eventos ---------- */
 $('btnImport').addEventListener('click', openImport);
-$('btnExport').addEventListener('click', () => doExport(false));
+$('btnExport').addEventListener('click', () => canPublish() ? doPublish() : doExport(false));
 $('stamp').addEventListener('click', showIssues);
 function renderAll() { activate(); V = validateAll(); renderTop(); renderList(); renderStamp(); renderEditor(); }
 $('rfoot').addEventListener('click', e => {
@@ -1432,6 +1644,7 @@ function addSet() {
 $('list').addEventListener('click', e => {
   const b = e.target.closest('button');
   if (!b) return;
+  if (b.dataset.link) { askLink(b.dataset.link); return; }
   if (b.dataset.player) {
     store.udl.player = b.dataset.player;
     renderAll(); save();
@@ -1512,6 +1725,7 @@ ed.addEventListener('click', e => {
   const set = state.sets[state.sel];
   const act = b.dataset.act;
   if (act === 'import') return openImport();
+  if (act === 'login') return netLogin();
   if (act === 'add') return addSet();
   if (!set) return;
   if (b.dataset.g != null) { set.gender = b.dataset.g; refresh(); renderEditor(); document.querySelector(`.seg [data-g="${b.dataset.g}"]`).focus(); return; }
@@ -1556,8 +1770,9 @@ $('dl-items').innerHTML = D.items.map(n => `<option value="${esc(n)}"></option>`
   const cur = state.sets[state.sel];
   lastSpecies = cur && speciesOf(cur) ? toID(speciesOf(cur).n) : '';
   renderAll();
+  netInit();
 })();
-window.TB = {renderStatusImage, parseImport, exportText, validateSet, get state() { return state; }, get store() { return store; }, refresh, renderEditor, renderAll, normalizeSpecies, renderImage};
+window.TB = {NET, netRefresh, renderStatusImage, parseImport, exportText, validateSet, get state() { return state; }, get store() { return store; }, refresh, renderEditor, renderAll, normalizeSpecies, renderImage};
 })();
 </script>
 </body>

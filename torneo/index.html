@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Torneo · Ueb0 Draft League</title>
+<meta name="description" content="Clasificación y calendario de la Ueb0 Draft League, temporada 2.">
+<meta property="og:title" content="Torneo · Ueb0 Draft League">
+<meta property="og:description" content="Clasificación y calendario de la temporada 2.">
+<meta property="og:image" content="https://ueb0cup.github.io/Ueb0DraftLeague/icono.png">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="../favicon.png">
+<link rel="stylesheet" href="../estilo.css">
+</head>
+<body>
+<header class="bar"><div class="wrap">
+  <a class="brand" href="../"><img src="../favicon.png" alt="">Ueb0 Draft League</a>
+  <nav class="nav" aria-label="Secciones"><a href="../">Entrenadores</a><a href="./" aria-current="page">Torneo</a><a href="../builder/">Builder</a></nav>
+</div></header>
+<main class="wrap">
+  <section class="thead">
+    <h1>Torneo</h1>
+    <p id="rules">Liga de todos contra todos: cada entrenador juega una vez contra cada uno de los demás, al mejor de 3.</p>
+    <div id="warn"></div>
+  </section>
+  <section class="tsec" aria-labelledby="h-std">
+    <h2 id="h-std">Clasificación</h2>
+    <div class="tablewrap" id="std"></div>
+  </section>
+  <section class="tsec" aria-labelledby="h-cal">
+    <h2 id="h-cal">Calendario y resultados</h2>
+    <div class="rounds" id="cal"></div>
+  </section>
+</main>
+<footer class="sitefoot"><div class="wrap"><span>Ueb0 Draft League, temporada 2.</span><span>Los resultados se actualizan al editar torneo.txt en GitHub.</span></div></footer>
+<script>
+(() => {
+'use strict';
+const $ = s => document.querySelector(s);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+const norm = s => String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');
+const PUNTOS_DEF = {'2-0': 2, '2-1': 2, '1-2': 1, '0-2': 0};
+const plural = (n, a, b) => `${n} ${n === 1 ? a : b}`;
+
+async function main() {
+  const [aj, liga, txt] = await Promise.all([
+    fetch('../ajustes.json', {cache: 'no-store'}).then(r => r.ok ? r.json() : {}).catch(() => ({})),
+    fetch('../liga.json', {cache: 'no-store'}).then(r => r.json()),
+    fetch('../torneo.txt', {cache: 'no-store'}).then(r => r.ok ? r.text() : ''),
+  ]);
+  const P = {...PUNTOS_DEF, ...(aj.puntos || {})};
+  const names = liga.jugadores.map(j => j.nombre);
+  const byNorm = new Map(names.map(n => [norm(n), n]));
+  $('#rules').textContent = `Liga de todos contra todos: cada entrenador juega una vez contra cada uno de los demás, al mejor de 3. Victoria 2-0: ${plural(P['2-0'], 'punto', 'puntos')}. Victoria 2-1: ${plural(P['2-1'], 'punto', 'puntos')}. Derrota 1-2: ${plural(P['1-2'], 'punto', 'puntos')}. Derrota 0-2: ${plural(P['0-2'], 'punto', 'puntos')}.`;
+
+  // Leer torneo.txt
+  const rounds = [], errs = [];
+  let cur = null;
+  txt.replace(/\r\n?/g, '\n').split('\n').forEach((raw, i) => {
+    const l = raw.trim(), ln = i + 1;
+    if (!l || l.startsWith('#')) return;
+    let m;
+    if ((m = l.match(/^jornada\s+(.+?)\s*(?:\|\s*(.+))?$/i))) { cur = {name: 'Jornada ' + m[1], date: m[2] || '', matches: []}; rounds.push(cur); return; }
+    if (/^descansa/i.test(l)) return;
+    if ((m = l.match(/^(.+?)\s+vs\.?\s+(.+?)\s*:\s*(.*)$/i))) {
+      const a = byNorm.get(norm(m[1])), b = byNorm.get(norm(m[2]));
+      if (!a) { errs.push(`Línea ${ln}: «${m[1]}» no es un entrenador de la liga.`); return; }
+      if (!b) { errs.push(`Línea ${ln}: «${m[2]}» no es un entrenador de la liga.`); return; }
+      if (a === b) { errs.push(`Línea ${ln}: ${a} no puede jugar contra sí mismo.`); return; }
+      let rest = m[3].trim(), rep = '';
+      const u = rest.match(/(https?:\/\/\S+)/);
+      if (u) { rep = u[1]; rest = rest.replace(u[1], '').trim(); }
+      let sc = null;
+      if (rest) {
+        const s = rest.match(/^(\d)\s*[-–]\s*(\d)$/);
+        if (!s || !P.hasOwnProperty(`${s[1]}-${s[2]}`)) { errs.push(`Línea ${ln}: «${rest}» no es un resultado válido. Usa 2-0, 2-1, 1-2 o 0-2.`); }
+        else sc = [+s[1], +s[2]];
+      }
+      if (!cur) { cur = {name: 'Combates', date: '', matches: []}; rounds.push(cur); }
+      cur.matches.push({a, b, sc, rep});
+      return;
+    }
+    errs.push(`Línea ${ln}: no se entiende «${l}».`);
+  });
+  const seen = new Map();
+  for (const r of rounds) for (const m of r.matches) {
+    const k = [m.a, m.b].sort().join('|');
+    if (seen.has(k)) errs.push(`${m.a} y ${m.b} aparecen más de una vez en el calendario.`);
+    seen.set(k, m);
+  }
+  if (errs.length) $('#warn').innerHTML = `<div class="warnbox"><b>Revisa torneo.txt.</b> Estas líneas no se han tenido en cuenta:<ul>${errs.map(e => `<li>${esc(e)}</li>`).join('')}</ul></div>`;
+
+  // Clasificación
+  const T = new Map(names.map(n => [n, {n, pj: 0, v: 0, d: 0, gf: 0, gc: 0, pts: 0}]));
+  const h2h = new Map();
+  for (const r of rounds) for (const m of r.matches) {
+    if (!m.sc) continue;
+    const [x, y] = m.sc, A = T.get(m.a), B = T.get(m.b);
+    A.pj++; B.pj++; A.gf += x; A.gc += y; B.gf += y; B.gc += x;
+    A.pts += P[`${x}-${y}`]; B.pts += P[`${y}-${x}`];
+    if (x > y) { A.v++; B.d++; h2h.set(m.a + '|' + m.b, 1); h2h.set(m.b + '|' + m.a, -1); }
+    else { B.v++; A.d++; h2h.set(m.a + '|' + m.b, -1); h2h.set(m.b + '|' + m.a, 1); }
+  }
+  const rows = [...T.values()].sort((a, b) => b.pts - a.pts || b.v - a.v || (b.gf - b.gc) - (a.gf - a.gc) || b.gf - a.gf || -(h2h.get(a.n + '|' + b.n) || 0) || a.n.localeCompare(b.n));
+  const total = rows.reduce((s, r) => s + r.pj, 0);
+  let pos = 0, prev = null;
+  $('#std').innerHTML = `<table class="std">
+    <thead><tr><th scope="col">#</th><th scope="col">Entrenador</th><th scope="col"><abbr title="Combates jugados">PJ</abbr></th><th scope="col"><abbr title="Victorias">V</abbr></th><th scope="col"><abbr title="Derrotas">D</abbr></th><th scope="col">Juegos</th><th scope="col"><abbr title="Diferencia de juegos">Dif.</abbr></th><th scope="col">Puntos</th></tr></thead>
+    <tbody>${rows.map((r, i) => {
+      const key = [r.pts, r.v, r.gf - r.gc, r.gf].join();
+      if (key !== prev) pos = i + 1;
+      prev = key;
+      const dif = r.gf - r.gc;
+      return `<tr class="${total && pos === 1 ? 'lead' : ''}"><td>${pos}</td><td><a href="../#e/${encodeURIComponent(r.n)}">${esc(r.n)}</a></td><td>${r.pj}</td><td>${r.v}</td><td>${r.d}</td><td>${r.gf}-${r.gc}</td><td>${dif > 0 ? '+' + dif : dif}</td><td class="pts">${r.pts}</td></tr>`;
+    }).join('')}</tbody></table>
+    <p style="color:var(--mute);font-size:14px">${total ? `${plural(total / 2, 'combate jugado', 'combates jugados')} de ${plural(names.length * (names.length - 1) / 2, 'combate', 'combates')}.` : 'Aún no se ha jugado ningún combate.'} Empates: primero por puntos, después por victorias, diferencia de juegos, juegos ganados y el combate entre ellos.</p>`;
+
+  // Calendario
+  $('#cal').innerHTML = rounds.length ? rounds.map(r => {
+    const playing = new Set(r.matches.flatMap(m => [m.a, m.b]));
+    const rest = names.filter(n => !playing.has(n));
+    return `<section class="round"><h3>${esc(r.name)}${r.date ? `<span>${esc(r.date)}</span>` : ''}</h3>
+      ${r.matches.map(m => {
+        const w = m.sc ? (m.sc[0] > m.sc[1] ? 'a' : 'b') : '';
+        return `<div class="match"><span class="p r ${w ? (w === 'a' ? 'win' : 'lose') : ''}">${esc(m.a)}</span>
+          <span class="sc ${m.sc ? '' : 'pend'}">${m.sc ? `${m.sc[0]} - ${m.sc[1]}` : 'Pendiente'}</span>
+          <span class="p ${w ? (w === 'b' ? 'win' : 'lose') : ''}">${esc(m.b)}</span>
+          ${m.rep ? `<a class="rep" href="${esc(m.rep)}" target="_blank" rel="noopener">Ver la repetición</a>` : ''}</div>`;
+      }).join('')}
+      ${rest.length && rest.length < names.length ? `<p class="bye">Descansa: ${rest.map(esc).join(', ')}</p>` : ''}
+    </section>`;
+  }).join('') : '<p style="color:var(--mute)">Aún no hay calendario.</p>';
+}
+main().catch(() => { $('#std').innerHTML = '<p class="err">No se ha podido cargar el torneo. Recarga la página.</p>'; });
+})();
+</script>
+</body>
+</html>

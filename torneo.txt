@@ -1,0 +1,47 @@
+# Calendario y resultados de la Ueb0 Draft League, temporada 2.
+# Edítalo desde GitHub con el lápiz («Edit this file») y guarda con «Commit changes».
+# La web se actualiza sola en uno o dos minutos.
+#
+# Cómo se escribe:
+#   Jornada 1 | 29/12/2026        <- empieza una jornada (la fecha es opcional)
+#   Sandre vs Thyphux:            <- combate sin jugar
+#   Sandre vs Thyphux: 2-1        <- resultado, contando desde el primero (Sandre ganó 2-1)
+#   Sandre vs Thyphux: 0-2 https://replay.pokemonshowdown.com/...   <- con la repetición (opcional)
+# Los combates son al mejor de 3: los resultados posibles son 2-0, 2-1, 1-2 y 0-2.
+# Quien no juega en una jornada descansa; la web lo calcula sola.
+# Las líneas que empiezan por # no cuentan.
+
+Jornada 1
+Maginet vs Verdejo:
+Nator vs Thyphux:
+Sandre vs Seppy:
+
+Jornada 2
+Verdejo vs Herrero:
+Maginet vs Seppy:
+Nator vs Sandre:
+
+Jornada 3
+Herrero vs Thyphux:
+Verdejo vs Seppy:
+Maginet vs Nator:
+
+Jornada 4
+Seppy vs Herrero:
+Thyphux vs Sandre:
+Verdejo vs Nator:
+
+Jornada 5
+Herrero vs Sandre:
+Seppy vs Nator:
+Thyphux vs Maginet:
+
+Jornada 6
+Nator vs Herrero:
+Sandre vs Maginet:
+Thyphux vs Verdejo:
+
+Jornada 7
+Herrero vs Maginet:
+Sandre vs Verdejo:
+Seppy vs Thyphux:

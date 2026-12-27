@@ -10,17 +10,8 @@
 <meta property="og:image" content="https://ueb0cup.github.io/Ueb0DraftLeague/icono.png">
 <meta name="theme-color" content="#000000">
 <link rel="icon" href="favicon.png">
+<link rel="stylesheet" href="estilo.css">
 <style>
-@font-face { font-family: "UebMono"; src: url("fuente.woff") format("woff"); font-display: swap; }
-:root { color-scheme: dark; }
-* { box-sizing: border-box; }
-html, body { margin: 0; }
-body { background: #000; color: #fff; font: 15px/1.45 system-ui, "Segoe UI", sans-serif; }
-a { color: #8fb4ff; }
-button { font: inherit; color: #fff; background: #111; border: 1px solid #555; border-radius: 6px; min-height: 40px; padding: 0 14px; cursor: pointer; }
-button:hover { border-color: #aaa; }
-button.pri { background: #f0f0f0; color: #000; border-color: #f0f0f0; font-weight: 600; }
-:focus-visible { outline: 3px solid #8fb4ff; outline-offset: 2px; }
 
 /* Cabecera del equipo */
 .top { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: end; justify-content: space-between; padding: 18px 15px 6px; }
@@ -59,23 +50,15 @@ body.show-raw .team { display: none; }
 body.show-raw .raw { display: block; }
 .foot { color: #666; font-size: 13px; padding: 24px 15px 30px; }
 
-/* Portada */
-.home { max-width: 760px; margin: 0 auto; padding: 32px 20px 48px; }
-.home header { display: flex; gap: 18px; align-items: center; }
-.home header img { width: 96px; height: 96px; border-radius: 16px; }
-.home h1 { margin: 0; font-size: 34px; line-height: 1.1; }
-.home h2 { font-size: 20px; margin: 32px 0 8px; }
-.home p { color: #bbb; margin: 8px 0; }
-.home label { display: block; font-weight: 600; margin: 14px 0 6px; }
-.home input, .home textarea { width: 100%; background: #0d0d0d; color: #fff; border: 1px solid #444; border-radius: 6px; padding: 10px 12px; font: 15px/1.4 UebMono, Consolas, monospace; }
-.home textarea { min-height: 260px; resize: vertical; }
-.home .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
-.home .out { margin-top: 12px; word-break: break-all; color: #a0a0a0; font-size: 13px; }
-.err { color: #ff6b5e; }
 </style>
 </head>
 <body>
+<header class="bar"><div class="wrap">
+  <a class="brand" href="./"><img src="favicon.png" alt="">Ueb0 Draft League</a>
+  <nav class="nav" aria-label="Secciones"><a href="./" aria-current="page">Entrenadores</a><a href="torneo/">Torneo</a><a href="builder/">Builder</a></nav>
+</div></header>
 <main id="app"></main>
+<dialog id="dlg" aria-labelledby="dlg-t"><div class="in"><h2 id="dlg-t"></h2><div id="dlg-b"></div></div><div class="acts"><button class="pri" id="dlg-x">Cerrar</button></div></dialog>
 <script>
 (() => {
 'use strict';
@@ -189,38 +172,205 @@ async function showTeam(data) {
   $('#raw').onclick = () => { const on = document.body.classList.toggle('show-raw'); $('#raw').textContent = on ? 'Ver el equipo' : 'Ver como texto'; };
 }
 
-function showHome() {
+/* ---------- Servidor de la liga y ajustes ---------- */
+const LS_SES = 'ueb0-sesion';
+const TZ = 'Europe/Madrid';
+let AJ = null, LIGA = null, EST = null, ME = null, skew = 0;
+const fmtFecha = iso => { const d = new Date(iso); return d.toLocaleDateString('es-ES', {timeZone: TZ, weekday: 'long', day: 'numeric', month: 'long'}).replace(/,/g, '') + ' a las ' + d.toLocaleTimeString('es-ES', {timeZone: TZ, hour: 'numeric', minute: '2-digit'}); };
+const now = () => Date.now() + skew;
+const fechaRev = () => EST ? EST.fecha : AJ && AJ.fecha_revelacion;
+const revelado = () => EST ? EST.revelado || now() >= Date.parse(EST.fecha) : !!fechaRev() && now() >= Date.parse(fechaRev());
+function clock(ms) {
+  if (ms <= 0) return '00:00:00';
+  const t = Math.floor(ms / 1000), d = Math.floor(t / 86400), h = Math.floor(t % 86400 / 3600), m = Math.floor(t % 3600 / 60), x = t % 60;
+  const p = n => String(n).padStart(2, '0');
+  return (d ? d + (d === 1 ? ' día ' : ' días ') : '') + `${p(h)}:${p(m)}:${p(x)}`;
+}
+async function loadBase() {
+  if (!AJ) AJ = await fetch('ajustes.json', {cache: 'no-store'}).then(r => r.ok ? r.json() : {}).catch(() => ({}));
+  if (!LIGA) LIGA = await fetch('liga.json', {cache: 'no-store'}).then(r => r.json());
+}
+const apiURL = () => AJ && typeof AJ.api === 'string' && /^https?:\/\//.test(AJ.api) ? AJ.api.replace(/\/+$/, '') : '';
+async function api(path, body) {
+  const ses = (() => { try { return localStorage.getItem(LS_SES) || ''; } catch (e) { return ''; } })();
+  const headers = {};
+  if (ses) headers.Authorization = 'Bearer ' + ses;
+  if (body) headers['Content-Type'] = 'application/json';
+  const r = await fetch(apiURL() + path, {method: body ? 'POST' : 'GET', headers, body: body ? JSON.stringify(body) : undefined});
+  const j = await r.json().catch(() => ({ok: false, error: `Error ${r.status}`}));
+  if (r.status === 401) { try { localStorage.removeItem(LS_SES); } catch (e) {} }
+  if (!r.ok || j.ok === false) throw new Error(j.error || `Error ${r.status}`);
+  return j;
+}
+async function loadEstado() {
+  if (!apiURL()) return;
+  try {
+    const hasSes = (() => { try { return !!localStorage.getItem(LS_SES); } catch (e) { return false; } })();
+    const [est, me] = await Promise.all([api('/api/estado'), hasSes ? api('/api/yo').catch(() => null) : null]);
+    EST = est; skew = Date.parse(est.ahora) - Date.now();
+    ME = me && me.sesion ? me : null;
+  } catch (e) { EST = null; }
+}
+const jug = n => EST && EST.jugadores.find(j => j.nombre === n);
+
+/* ---------- Avisos ---------- */
+let dlgTimer = 0;
+function aviso(title, html, until) {
+  $('#dlg-t').textContent = title;
+  $('#dlg-b').innerHTML = html + (until ? '<p class="clock" id="dlg-c"></p>' : '');
+  clearInterval(dlgTimer);
+  if (until) { const tick = () => { const c = $('#dlg-c'); if (c) c.textContent = clock(Date.parse(until) - now()); }; tick(); dlgTimer = setInterval(tick, 1000); }
+  $('#dlg').showModal();
+}
+$('#dlg-x').onclick = () => $('#dlg').close();
+$('#dlg').addEventListener('close', () => clearInterval(dlgTimer));
+$('#dlg').addEventListener('click', e => { if (e.target.id === 'dlg') $('#dlg').close(); });
+
+/* ---------- Portada: tarjetas de entrenador ---------- */
+let homeTimer = 0;
+async function showHome() {
   document.title = 'Ueb0 Draft League';
+  await loadBase();
+  await loadEstado();
+  const p = LIGA.jugadores;
   $('#app').innerHTML = `
-    <div class="home">
-      <header><img src="icono.png" alt=""><div><h1>Ueb0 Draft League</h1><p>Equipos al estilo Poképaste, con enlace para compartir.</p></div></header>
-      <h2>Crear un enlace</h2>
-      <p>Pega el equipo tal cual sale de Showdown (Import/Export). El equipo viaja dentro del enlace: no se guarda en ningún servidor.</p>
-      <label for="t">Nombre <span style="color:#888;font-weight:400">(opcional)</span></label>
-      <input id="t" maxlength="60" autocomplete="off">
-      <label for="p">Equipo</label>
-      <textarea id="p" spellcheck="false"></textarea>
-      <div class="row"><button class="pri" id="go">Crear enlace</button></div>
-      <p class="out" id="out" role="status"></p>
-      <h2>Ueb0 Builder</h2>
-      <p>Crea, valida y exporta tu equipo de la liga: <a href="builder/">abrir el Ueb0 Builder</a>.</p>
-    </div>`;
+    <div class="wrap">
+      <section class="hero">
+        <div><h1>Temporada 2</h1><p>Pokémon Champions en dobles, al mejor de 3: la pool de Pokémon de la Reg. M-A con objetos, movimientos y habilidades de la Reg. M-B. Pulsa la tarjeta de un entrenador para ver su equipo.</p></div>
+        <div class="reveal" id="reveal" aria-live="polite"></div>
+      </section>
+      <div id="adm"></div>
+      <section class="cards" aria-label="Entrenadores">${p.map(j => `
+        <div class="tcard" data-n="${esc(j.nombre)}">
+          <button aria-label="Equipo de ${esc(j.nombre)}"><img src="img/tarjetas/${toID(j.nombre)}-880.webp" srcset="img/tarjetas/${toID(j.nombre)}-880.webp 880w, img/tarjetas/${toID(j.nombre)}.webp 1760w" sizes="(max-width: 860px) 100vw, 600px" alt="Tarjeta de ${esc(j.nombre)}" width="880" height="440"></button>
+          <div class="cap"></div>
+        </div>`).join('')}
+      </section>
+      <details class="tool"><summary>Crear un enlace con cualquier equipo</summary>
+        <p>Pega un equipo tal cual sale de Showdown (Import/Export). El equipo viaja dentro del enlace: no se guarda en ningún servidor.</p>
+        <label for="t">Nombre <span style="color:#888;font-weight:400">(opcional)</span></label>
+        <input id="t" maxlength="60" autocomplete="off">
+        <label for="p">Equipo</label>
+        <textarea id="p" spellcheck="false"></textarea>
+        <div class="row"><button class="pri" id="go">Crear enlace</button></div>
+        <p id="out" role="status"></p>
+      </details>
+    </div>
+    <footer class="sitefoot"><div class="wrap"><span>Ueb0 Draft League, temporada 2.</span><span>Renders de Pokémon HOME.</span>${apiURL() ? (ME ? `<span>Sesión: ${esc(ME.usuario.nombre)}${ME.admin ? ' (administrador)' : ''} <button id="logout">Salir</button></span>` : `<a href="${esc(apiURL())}/login?volver=inicio">Administrar</a>`) : ''}</div></footer>`;
+  renderCaps();
+  tickReveal();
+  clearInterval(homeTimer);
+  homeTimer = setInterval(tickReveal, 1000);
+  $('.cards').addEventListener('click', onCard);
   $('#go').onclick = async () => {
-    const p = $('#p').value.trim();
-    if (!p) { $('#out').innerHTML = '<span class="err">Pega primero el equipo.</span>'; return; }
-    const hash = await encode({v: 1, t: $('#t').value.trim(), s: 'Ueb0 Draft League', p});
-    location.hash = hash;
+    const t = $('#p').value.trim();
+    if (!t) { $('#out').innerHTML = '<span class="err">Pega primero el equipo.</span>'; return; }
+    location.hash = await encode({v: 1, t: $('#t').value.trim(), s: 'Ueb0 Draft League', p: t});
   };
+  const lo = $('#logout');
+  if (lo) lo.onclick = async () => { try { await api('/api/salir', {}); } catch (e) {} try { localStorage.removeItem(LS_SES); } catch (e) {} showHome(); };
+}
+let wasRevealed = null;
+function tickReveal() {
+  const el = $('#reveal');
+  if (!el) { clearInterval(homeTimer); return; }
+  const f = fechaRev();
+  const rev = revelado();
+  if (wasRevealed === false && rev) { wasRevealed = true; setTimeout(() => loadEstado().then(renderCaps), 1500); }
+  wasRevealed = rev;
+  if (!f) { el.innerHTML = ''; return; }
+  el.className = 'reveal' + (rev ? ' done' : '');
+  el.innerHTML = rev
+    ? '<div class="lbl">Equipos revelados</div><div class="clock">Ya se pueden ver</div>'
+    : `<div class="lbl">Los equipos se revelan en</div><div class="clock">${clock(Date.parse(f) - now())}</div><div class="when">el ${esc(fmtFecha(f))}</div>`;
+}
+function renderCaps() {
+  const rev = revelado();
+  document.querySelectorAll('.tcard').forEach(c => {
+    const n = c.dataset.n, j = jug(n);
+    let h = '';
+    if (j) {
+      if (j.entregado) h = `<span class="dot ${rev && j.estado === 'aviso' ? 'warn' : 'ok'}"></span>${rev ? (j.estado === 'aviso' ? 'Ver equipo (con avisos)' : 'Ver equipo') : 'Equipo entregado'}`;
+      else h = `<span class="dot"></span>${rev ? 'No subió equipo' : 'Todavía no ha subido su equipo'}`;
+      if (ME && ME.admin) {
+        const b = [];
+        if (j.entregado) b.push(`<button data-adm="borrar">Borrar equipo</button>`);
+        if (j.vinculado) b.push(`<button data-adm="desvincular">Desvincular${j.cuenta ? ' @' + esc(j.cuenta) : ''}</button>`);
+        if (b.length) h += `<span class="adm">${b.join('')}</span>`;
+      }
+    }
+    c.querySelector('.cap').innerHTML = h;
+  });
+  $('#adm').innerHTML = ME && ME.admin ? '<div class="admbar"><b>Modo administrador.</b> Puedes borrar equipos y desvincular cuentas. La fecha de revelación se cambia en ajustes.json, desde GitHub.</div>' : '';
+}
+async function onCard(e) {
+  const card = e.target.closest('.tcard');
+  if (!card) return;
+  const n = card.dataset.n;
+  const ab = e.target.closest('[data-adm]');
+  if (ab) {
+    if (!ab.classList.contains('sure')) {
+      ab.classList.add('sure'); const old = ab.textContent; ab.textContent = '¿Seguro? Pulsa otra vez';
+      setTimeout(() => { if (ab.isConnected) { ab.classList.remove('sure'); ab.textContent = old; } }, 4000);
+      return;
+    }
+    ab.disabled = true;
+    try { await api('/api/admin/' + ab.dataset.adm, {jugador: n}); }
+    catch (err) { aviso('No se ha podido hacer', `<p class="err">${esc(err.message)}</p>`); }
+    await loadEstado(); renderCaps();
+    return;
+  }
+  if (!e.target.closest('.tcard > button')) return;
+  const j = jug(n);
+  const f = fechaRev();
+  if (!revelado()) {
+    if (j && !j.entregado) aviso(`${n} todavía no ha subido su equipo`, `<p>Cuando lo suba, se podrá ver aquí a partir del ${esc(fmtFecha(f))}.</p>`, f);
+    else aviso('Aún no se puede ver', `<p>${j ? `${esc(n)} ya ha entregado su equipo. ` : ''}Los equipos se revelan el ${esc(fmtFecha(f))}.</p>`, f);
+    return;
+  }
+  if (!EST) await loadEstado();
+  const k = jug(n);
+  if (!k) { aviso('No se puede cargar', '<p>No se puede conectar con el servidor de la liga. Inténtalo dentro de un momento.</p>'); return; }
+  if (!k.entregado) { aviso(`${n} no subió equipo`, '<p>Este entrenador no publicó su equipo antes de la hora de revelación.</p>'); return; }
+  location.hash = 'e/' + encodeURIComponent(n);
+}
+
+/* ---------- Equipo de un entrenador: #e/Nombre ---------- */
+async function showTrainer(n) {
+  await loadBase();
+  await loadEstado();
+  const back = '<p><a href="./">Volver a los entrenadores</a></p>';
+  const f = fechaRev();
+  if (!revelado()) {
+    $('#app').innerHTML = `<div class="page"><h1>Aún no se puede ver</h1><p>El equipo de ${esc(n)} se revela el ${esc(fmtFecha(f))}.</p><p class="clock" id="pc"></p>${back}</div>`;
+    const t = setInterval(() => { const c = $('#pc'); if (!c) { clearInterval(t); return; } const ms = Date.parse(f) - now(); c.textContent = clock(ms); if (ms <= 0) { clearInterval(t); setTimeout(route, 1500); } }, 1000);
+    return;
+  }
+  const j = jug(n);
+  if (!j) { $('#app').innerHTML = `<div class="page"><h1>No se puede cargar</h1><p>${apiURL() ? 'No se puede conectar con el servidor de la liga. Recarga la página dentro de un momento.' : 'El servidor de la liga aún no está configurado.'}</p>${back}</div>`; return; }
+  if (!j.texto) { $('#app').innerHTML = `<div class="page"><h1>${esc(n)} no subió equipo</h1><p>Este entrenador no publicó su equipo antes de la hora de revelación.</p>${back}</div>`; return; }
+  await showTeam({t: n, s: 'Ueb0 Draft League, temporada 2', p: j.texto});
 }
 
 async function route() {
-  const h = location.hash.slice(1);
-  if (!h) { showHome(); return; }
+  let h = location.hash.slice(1);
+  if (/^(sesion|login-error)=/.test(h)) {
+    const q = new URLSearchParams(h);
+    try { if (q.get('sesion')) localStorage.setItem(LS_SES, q.get('sesion')); } catch (e) {}
+    history.replaceState(null, '', location.pathname + location.search);
+    await showHome();
+    if (q.get('login-error')) aviso('No se ha podido iniciar sesión', `<p>${esc(q.get('login-error'))}</p>`);
+    return;
+  }
+  clearInterval(homeTimer);
+  window.scrollTo(0, 0);
+  if (!h) { await showHome(); return; }
+  if (h.startsWith('e/')) { await showTrainer(decodeURIComponent(h.slice(2))); return; }
   let data;
   try { data = await decode(h); if (!data || typeof data.p !== 'string') throw 0; }
-  catch (e) { $('#app').innerHTML = '<div class="home"><h1>Enlace roto</h1><p>No se puede leer el equipo de este enlace. Puede que esté cortado: cópialo entero y vuelve a abrirlo.</p><p><a href="./">Ir al inicio</a></p></div>'; return; }
+  catch (e) { $('#app').innerHTML = '<div class="page"><h1>Enlace roto</h1><p>No se puede leer el equipo de este enlace. Puede que esté cortado: cópialo entero y vuelve a abrirlo.</p><p><a href="./">Ir al inicio</a></p></div>'; return; }
   try { await showTeam(data); }
-  catch (e) { $('#app').innerHTML = '<div class="home"><h1>No se ha podido cargar la web</h1><p>Recarga la página. Si sigue igual, comprueba tu conexión.</p></div>'; }
+  catch (e) { $('#app').innerHTML = '<div class="page"><h1>No se ha podido cargar la web</h1><p>Recarga la página. Si sigue igual, comprueba tu conexión.</p></div>'; }
 }
 window.addEventListener('hashchange', route);
 route();
