@@ -280,7 +280,7 @@ function tickReveal() {
   wasRevealed = rev;
   if (!f) { el.innerHTML = ''; return; }
   el.className = 'reveal' + (rev ? ' done' : '');
-  const cnt = EST ? `<div class="sent">Entregados: ${EST.jugadores.filter(j => j.entregado).length}/${EST.jugadores.length}</div>` : '';
+  const cnt = EST ? `<div class="sent"><span aria-hidden="true">🟢</span> Entregados: ${EST.jugadores.filter(j => j.entregado).length}/${EST.jugadores.length}</div>` : '';
   el.innerHTML = rev
     ? `<div class="lbl">Equipos revelados</div><div class="row">${cnt}<div class="clock">Ya se pueden ver</div></div>`
     : `<div class="lbl">Los equipos se revelan en</div><div class="row">${cnt}<div class="clock">${clock(Date.parse(f) - now())}</div></div><div class="when">el ${esc(fmtFecha(f))}</div>`;
