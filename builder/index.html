@@ -122,6 +122,8 @@ main{display:grid;grid-template-columns:300px minmax(0,1fr);gap:20px;align-items
 .players .ok{color:var(--green);font-weight:700}
 #plazo{margin:8px 0 0;font-weight:700;color:var(--ink)}
 #plazo a{color:var(--blue)}
+#plazo .editban{color:var(--amber)}
+#plazo button{min-height:36px;margin-left:8px}
 .acct{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .acct .who{display:flex;align-items:center;gap:8px;font-weight:700}
 .acct img{width:32px;height:32px;border-radius:50%;background:var(--field)}
@@ -739,7 +741,7 @@ function renderList() {
   if (isUDL() && online()) {
     const est = NET.est;
     const row = j => est ? est.jugadores.find(x => x.nombre === j) : null;
-    if (!NET.me || !NET.me.jugador) {
+    if (!editing() && (!NET.me || !NET.me.jugador)) {
       $('ltitle').textContent = 'Participantes';
       $('count').textContent = '';
       list.className = 'players';
@@ -799,7 +801,7 @@ function renderEditor() {
       <p>¿Solo quieres probar sets? Usa el modo General.</p></div>`;
     return;
   }
-  if (isUDL() && online() && !NET.me.jugador) {
+  if (isUDL() && online() && !NET.me.jugador && !editing()) {
     ed.innerHTML = `<div class="empty"><h2>Hola, ${esc(NET.me.usuario.nombre)}. ¿Quién eres?</h2><p>Elige tu nombre en la lista de participantes. Tu cuenta de Discord quedará vinculada a ese nombre y solo un administrador podrá cambiarlo.</p></div>`;
     return;
   }
@@ -1045,11 +1047,8 @@ function doImport(replace) {
   toast(`${sets.length} ${sets.length === 1 ? 'Pokémon importado' : 'Pokémon importados'}`, () => restore(before));
 }
 
-function doImportUDL() {
+function placeIntoDraft(sets) {
   const p = curPlayer();
-  const sets = parseImport($('imp-text').value);
-  if (!sets.length) { $('imp-text').focus(); toast('No encuentro ningún Pokémon en ese texto.'); return false; }
-  const before = snapshot();
   const done = new Set(), left = [], placed = [];
   for (const s of sets) {
     const sp = speciesOf(s);
@@ -1067,6 +1066,14 @@ function doImportUDL() {
   }
   // El orden del equipo sigue el del texto importado; los huecos sin importar quedan detrás.
   if (placed.length) { state.sets = [...placed, ...state.sets.filter(t => !placed.includes(t))]; state.sel = 0; }
+  return {done, left};
+}
+function doImportUDL() {
+  const p = curPlayer();
+  const sets = parseImport($('imp-text').value);
+  if (!sets.length) { $('imp-text').focus(); toast('No encuentro ningún Pokémon en ese texto.'); return false; }
+  const before = snapshot();
+  const {done, left} = placeIntoDraft(sets);
   V = validateAll(); renderList(); renderStamp(); renderEditor(); save();
   if (left.length) {
     setTimeout(() => modal('Pokémon sin importar', `<p>${done.size ? `He importado ${done.size} Pokémon. ` : ''}Estos no tienen hueco en el draft de ${esc(p.name)}:</p><ul class="elist">${left.map(l => `<li><div><span class="e">${esc(l)}</span></div></li>`).join('')}</ul>`,
@@ -1482,10 +1489,11 @@ async function doExport(withWarnings) {
 /* ---------- Torneo online: iniciar sesión con Discord y publicar ----------
    Solo en la web de la liga: ajustes.json dice dónde está el servidor. En el .exe o abriendo
    el archivo, el builder funciona como siempre (elegir nombre y exportar). */
-const NET = {on: false, api: '', ses: '', me: null, est: null, err: ''};
+const NET = {on: false, api: '', ses: '', me: null, est: null, err: '', edit: null};
 const LS_SES = 'ueb0-sesion';
 const online = () => NET.on && !NET.err;
-const canPublish = () => online() && isUDL() && !!(NET.me && NET.me.jugador) && !!NET.est && !NET.est.revelado;
+const editing = () => online() && isUDL() && !!NET.edit && !!(NET.me && NET.me.admin);
+const canPublish = () => editing() || (online() && isUDL() && !!(NET.me && NET.me.jugador) && !!NET.est && !NET.est.revelado);
 const fmtFecha = iso => new Date(iso).toLocaleString('es-ES', {timeZone: 'Europe/Madrid', day: 'numeric', month: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit'}).replace(',', ' a las');
 async function netInit() {
   if (SERVER || location.protocol === 'file:' || window.claude) return;
@@ -1496,12 +1504,14 @@ async function netInit() {
   if (!NET.api) return;
   NET.on = true;
   const h = new URLSearchParams(location.hash.slice(1));
+  const wantEdit = h.get('editar');
   if (h.has('sesion') || h.has('login-error')) {
     try { if (h.get('sesion')) localStorage.setItem(LS_SES, h.get('sesion')); } catch (e) {}
     history.replaceState(null, '', location.pathname + location.search);
   }
   try { NET.ses = localStorage.getItem(LS_SES) || ''; } catch (e) {}
   await netRefresh();
+  if (wantEdit) enterEdit(wantEdit);
   if (h.get('login-error')) toast(h.get('login-error'));
   else if (h.get('sesion') && NET.me) toast(NET.me.jugador ? `Sesión iniciada: ${NET.me.jugador}` : 'Sesión iniciada. Ahora elige tu nombre.');
 }
@@ -1526,8 +1536,33 @@ async function netRefresh() {
   } catch (e) {
     if (e.net || !NET.est) NET.err = e.message;
   }
-  if (online()) store.udl.player = NET.me && NET.me.jugador ? NET.me.jugador : '';
+  if (NET.edit && !(NET.me && NET.me.admin)) NET.edit = null;
+  if (online()) store.udl.player = NET.edit ? NET.edit.jugador : NET.me && NET.me.jugador ? NET.me.jugador : '';
   renderAll(); save();
+}
+// Administrador: cargar el equipo publicado de alguien para corregirlo
+function enterEdit(name) {
+  const p = playerOf(name);
+  if (!p || !online()) return;
+  if (!(NET.me && NET.me.admin)) { toast('Solo los administradores pueden editar equipos de otros.'); return; }
+  NET.edit = {jugador: p.name};
+  store.mode = 'udl'; store.udl.player = p.name;
+  store.udl.teams[p.name] = {sets: p.entries.map(templateSet), sel: 0};
+  activate();
+  const row = NET.est && NET.est.jugadores.find(j => j.nombre === p.name);
+  let msg = `${p.name} no tiene equipo publicado: complétalo y guárdalo.`;
+  if (row && row.texto) {
+    const {done, left} = placeIntoDraft(parseImport(row.texto));
+    msg = `Equipo de ${p.name} cargado (${done.size} Pokémon)${left.length ? `. Sin hueco en su draft: ${left.join('; ')}` : ''}.`;
+  }
+  history.replaceState(null, '', location.pathname + location.search + '#editar=' + encodeURIComponent(p.name));
+  renderAll(); save();
+  toast(msg);
+}
+function exitEdit() {
+  NET.edit = null;
+  history.replaceState(null, '', location.pathname + location.search);
+  netRefresh();
 }
 function netLogin() { location.href = NET.api + '/login'; }
 async function netLogout() {
@@ -1538,7 +1573,7 @@ async function netLogout() {
 }
 function renderNet() {
   const acct = $('acct'), plazo = $('plazo');
-  $('btnExport').textContent = canPublish() ? 'Publicar equipo' : 'Exportar export.txt';
+  $('btnExport').textContent = editing() ? `Guardar equipo de ${NET.edit.jugador}` : canPublish() ? 'Publicar equipo' : 'Exportar export.txt';
   if (!NET.on) { acct.hidden = true; plazo.hidden = true; return; }
   acct.hidden = false;
   if (NET.err) {
@@ -1552,16 +1587,22 @@ function renderNet() {
     ? `<span class="who">${u.avatar ? `<img src="https://cdn.discordapp.com/avatars/${esc(u.id)}/${esc(u.avatar)}.png?size=64" alt="">` : ''}<span>${esc(u.nombre)}<small>${esc(NET.me.jugador || 'Sin vincular')}</small></span></span><button data-act="logout">Salir</button>`
     : '<button class="discord" data-act="login">Iniciar sesión con Discord</button>';
   plazo.hidden = !NET.est;
+  if (editing()) { plazo.hidden = false; plazo.innerHTML = `<span class="editban">Modo administrador: estás editando el equipo de ${esc(NET.edit.jugador)}.</span> <button data-act="exitedit">Salir de la edición</button>`; return; }
   if (NET.est) plazo.innerHTML = NET.est.revelado
     ? `Los equipos ya se han revelado. <a href="../">Ver los equipos</a>`
     : `Plazo para publicar: hasta el ${esc(fmtFecha(NET.est.fecha))}. <a href="../">Ver quién ha entregado</a>`;
 }
 function pubLineHTML() {
+  if (editing()) {
+    const row = NET.est && NET.est.jugadores.find(j => j.nombre === NET.edit.jugador);
+    return `<p class="pub"><b>Editando como administrador.</b> ${row && row.entregado ? `Publicado el ${esc(fmtFecha(row.entregado))}${row.editado ? ', ya corregido antes' : ''}.` : 'Sin equipo publicado.'}</p>`;
+  }
   if (!NET.me || !NET.me.jugador) return '';
   const e = NET.me.entrega;
   if (e) return `<p class="pub"><b>Publicado</b> el ${esc(fmtFecha(e.cuando))}${e.estado === 'aviso' ? ', con avisos' : ''}.</p>`;
   return NET.est && NET.est.revelado ? '<p class="pub no"><b>No publicaste equipo.</b></p>' : '<p class="pub no"><b>Aún sin publicar.</b></p>';
 }
+$('plazo').addEventListener('click', e => { if (e.target.closest('[data-act="exitedit"]')) exitEdit(); });
 $('acct').addEventListener('click', e => {
   const b = e.target.closest('button');
   if (!b) return;
@@ -1594,6 +1635,17 @@ async function doPublish() {
     modal('Equipo no válido', `<p>Con errores no se puede publicar. Corrígelos: pulsa Ir para ir al campo.</p>${img}${issuesListHTML(false)}`, [{label: 'Cerrar', pri: true}]);
     return;
   }
+  if (editing()) {
+    const name = NET.edit.jugador;
+    const row = NET.est && NET.est.jugadores.find(j => j.nombre === name);
+    modal(`¿Guardar el equipo de ${name}?`, `${img}
+      <p>${row && row.entregado ? `Sustituirá al equipo que tiene publicado ${esc(name)}.` : `${esc(name)} no tenía equipo: quedará publicado con este.`} Se marcará como corregido por un administrador. Se puede guardar aunque haya pasado el plazo.</p>
+      ${V.warnings ? issuesListHTML(false) : ''}`, [
+      {label: 'Cancelar'},
+      {label: 'Guardar', pri: true, run: () => { setTimeout(publishNow); }},
+    ]);
+    return;
+  }
   const prev = NET.me.entrega;
   const when = fmtFecha(NET.est.fecha);
   modal('¿Publicar el equipo para el torneo?', `${img}
@@ -1609,6 +1661,21 @@ async function publishNow() {
   const text = exportText(state.sets);
   const p = curPlayer();
   let r;
+  if (editing()) {
+    const name = NET.edit.jugador;
+    try { await api('/api/admin/editar', {jugador: name, texto: text, estado: V.warnings ? 'aviso' : 'valido'}); }
+    catch (e) { modal('No se ha guardado', `<p class="err-line">${esc(e.message)}</p><p>El equipo sigue aquí, no se ha perdido nada.</p>`, [{label: 'Cerrar', pri: true}]); return; }
+    await netRefresh();
+    modal(`Equipo de ${name} guardado`, `<div class="where"><p class="big">Corrección guardada</p>
+        <p>El equipo de ${esc(name)} ya está actualizado en la web y marcado como corregido por un administrador.</p>
+        <p><a href="../#e/${encodeURIComponent(name)}" target="_blank" rel="noopener">Ver su equipo en la web</a></p></div>
+      <p><button data-act="copy">Copiar texto</button></p>
+      <textarea id="exp-text" readonly aria-label="Texto para Showdown">${esc(text)}</textarea>`, [
+      {label: 'Seguir editando'},
+      {label: 'Salir de la edición', pri: true, run: () => { exitEdit(); }},
+    ]);
+    return;
+  }
   try { r = await api('/api/entregar', {texto: text, estado: V.warnings ? 'aviso' : 'valido'}); }
   catch (e) {
     const relog = e.status === 401;
@@ -1817,7 +1884,7 @@ $('dl-items').innerHTML = D.items.map(n => `<option value="${esc(n)}"></option>`
   renderAll();
   netInit();
 })();
-window.TB = {NET, netRefresh, renderStatusImage, parseImport, exportText, validateSet, get state() { return state; }, get store() { return store; }, refresh, renderEditor, renderAll, normalizeSpecies, renderImage};
+window.TB = {NET, netRefresh, enterEdit, exitEdit, renderStatusImage, parseImport, exportText, validateSet, get state() { return state; }, get store() { return store; }, refresh, renderEditor, renderAll, normalizeSpecies, renderImage};
 })();
 </script>
 </body>

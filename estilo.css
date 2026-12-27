@@ -47,6 +47,7 @@ button.pri { background: #f0f0f0; color: #000; border-color: #f0f0f0; font-weigh
 .dot { width: 10px; height: 10px; border-radius: 50%; background: #555; flex: none; }
 .dot.ok { background: var(--ok); }
 .dot.warn { background: var(--amber); }
+.dot.fix { background: #4f8cff; }
 .tcard .adm { display: flex; gap: 8px; flex-wrap: wrap; margin-left: auto; }
 .tcard .adm button { min-height: 32px; font-size: 14px; padding: 0 10px; }
 .tcard .adm button.sure { border-color: var(--bad); color: var(--bad); }
@@ -124,3 +125,5 @@ table.std tr.lead td:first-child { color: var(--amber); }
 }
 .btnlink { display: inline-flex; align-items: center; min-height: 40px; padding: 0 16px; border-radius: 6px; background: #f0f0f0; color: #000; font-weight: 600; text-decoration: none; }
 .btnlink:hover { background: #fff; }
+.tcard .adm .admlink { display: inline-flex; align-items: center; min-height: 32px; padding: 0 10px; font-size: 14px; border: 1px solid #555; border-radius: 6px; color: #fff; text-decoration: none; }
+.tcard .adm .admlink:hover { border-color: #aaa; }

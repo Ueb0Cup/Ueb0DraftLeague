@@ -311,10 +311,11 @@ function renderCaps() {
     const n = c.dataset.n, j = jug(n);
     let h = '';
     if (j) {
-      if (j.entregado) h = `<span class="dot ${rev && j.estado === 'aviso' ? 'warn' : 'ok'}"></span>${rev ? (j.estado === 'aviso' ? 'Ver equipo (con avisos)' : 'Ver equipo') : 'Equipo entregado'}`;
+      if (j.entregado && j.editado) h = `<span class="dot fix"></span>${rev ? 'Ver equipo (corregido)' : 'Equipo entregado (corregido)'}`;
+      else if (j.entregado) h = `<span class="dot ${rev && j.estado === 'aviso' ? 'warn' : 'ok'}"></span>${rev ? (j.estado === 'aviso' ? 'Ver equipo (con avisos)' : 'Ver equipo') : 'Equipo entregado'}`;
       else h = `<span class="dot"></span>${rev ? 'No subió equipo' : 'Todavía no ha subido su equipo'}`;
       if (ME && ME.admin) {
-        const b = [];
+        const b = [`<a class="admlink" href="builder/#editar=${encodeURIComponent(n)}">${j.entregado ? 'Editar equipo' : 'Subir equipo'}</a>`];
         if (j.entregado) b.push(`<button data-adm="borrar">Borrar equipo</button>`);
         if (j.vinculado) b.push(`<button data-adm="desvincular">Desvincular${j.cuenta ? ' @' + esc(j.cuenta) : ''}</button>`);
         if (b.length) h += `<span class="adm">${b.join('')}</span>`;
@@ -322,7 +323,7 @@ function renderCaps() {
     }
     c.querySelector('.cap').innerHTML = h;
   });
-  $('#adm').innerHTML = ME && ME.admin ? '<div class="admbar"><b>Modo administrador.</b> Puedes borrar equipos y desvincular cuentas. La fecha de revelación se cambia en ajustes.json, desde GitHub.</div>' : '';
+  $('#adm').innerHTML = ME && ME.admin ? '<div class="admbar"><b>Modo administrador.</b> Puedes editar, subir o borrar equipos y desvincular cuentas. La fecha de revelación se cambia en ajustes.json, desde GitHub.</div>' : '';
 }
 async function onCard(e) {
   const card = e.target.closest('.tcard');
@@ -376,7 +377,7 @@ async function showTrainer(n) {
   const j = jug(n);
   if (!j) { $('#app').innerHTML = `<div class="page"><h1>No se puede cargar</h1><p>${apiURL() ? 'No se puede conectar con el servidor de la liga. Recarga la página dentro de un momento.' : 'El servidor de la liga aún no está configurado.'}</p>${back}</div>`; return; }
   if (!j.texto) { $('#app').innerHTML = `<div class="page"><h1>${esc(n)} no subió equipo</h1><p>Este entrenador no publicó su equipo antes de la hora de revelación.</p>${back}</div>`; return; }
-  await showTeam({t: n, s: 'Ueb0 Draft League, temporada 2', p: j.texto});
+  await showTeam({t: n, s: 'Ueb0 Draft League, temporada 2' + (j.editado ? ' (corregido por un administrador)' : ''), p: j.texto});
 }
 
 async function route() {
