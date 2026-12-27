@@ -106,6 +106,8 @@ main{display:grid;grid-template-columns:300px minmax(0,1fr);gap:20px;align-items
 .roster .foot{display:flex;gap:8px;flex-wrap:wrap;padding:12px 16px 0}
 .roster .foot button{flex:1 1 auto}
 .roster .foot [data-act=add],.roster .foot [data-act=change]{flex:2 1 auto}
+.roster .foot .sim{flex:1 1 100%;display:flex;align-items:center;gap:10px;font-weight:700;font-size:14px;margin-bottom:4px}
+.roster .foot .sim select{flex:1;min-height:40px;border:1px solid var(--rule);border-radius:8px;background:var(--field);padding:0 8px;font-weight:600}
 .modes{display:inline-flex;gap:4px;padding:4px;border-radius:10px;background:var(--sheet);margin-top:14px}
 .modes button{min-height:40px;border:0;background:transparent;padding:0 14px}
 .modes button[aria-pressed=true]{background:var(--ink);color:var(--sheet)}
@@ -329,6 +331,12 @@ let store = {mode: 'udl', gen: {sets: [], sel: 0}, udl: {player: '', teams: {}}}
 let state = {sets: [], sel: 0};
 const isUDL = () => store.mode === 'udl';
 const curPlayer = () => isUDL() ? playerOf(store.udl.player) : null;
+// Modo general: validar como si fueras un participante (su draft y sus megas), con la lista libre
+const simPlayer = () => !isUDL() && store.gen.sim ? playerOf(store.gen.sim) : null;
+const simEntryOf = set => {
+  const p = simPlayer(), sp = SP.get(toID(set.species));
+  return p && sp ? p.entries.find(e => e.forms.some(n => toID(n) === toID(sp.n))) || null : null;
+};
 const entryOf = set => { const p = curPlayer(); return p && Number.isInteger(set.r) ? p.entries[set.r] || null : null; };
 function templateSet(entry, r) {
   const s = newSet();
@@ -372,6 +380,7 @@ function cleanStore(o) {
   if (!o) return null;
   if (Array.isArray(o.sets)) return {mode: 'udl', gen: cleanState(o) || {sets: [], sel: 0}, udl: {player: '', teams: {}}};
   const st = {mode: o.mode === 'gen' ? 'gen' : 'udl', gen: cleanState(o.gen) || {sets: [], sel: 0}, udl: {player: '', teams: {}}};
+  if (o.gen && playerOf(o.gen.sim)) st.gen.sim = o.gen.sim;
   const u = o.udl || {};
   for (const p of UDL.players) {
     const t = u.teams && cleanState(u.teams[p.name]);
@@ -444,7 +453,7 @@ function genderText(sp) {
 }
 function parseEVTotal(evs) { return SK.reduce((a, k) => a + (evs[k] || 0), 0); }
 
-function validateSet(set, entry) {
+function validateSet(set, entry, who) {
   const out = [];
   const add = (f, sev, msg, sugg) => out.push({f, sev, msg, sugg: sugg || []});
   const id = toID(set.species);
@@ -489,10 +498,10 @@ function validateSet(set, entry) {
   }
   if (entry) {
     if (sp && !entry.forms.some(n => toID(n) === toID(sp.n))) add('species', 'e', `En este hueco del draft va ${entry.forms.join(' o ')}.`, entry.forms);
-    if (entry.stone && toID(set.item) !== toID(entry.stone)) add('item', 'e', `Draftaste ${entry.label}: tiene que llevar ${entry.stone}.`, [entry.stone]);
+    if (entry.stone && toID(set.item) !== toID(entry.stone)) add('item', 'e', `${who ? who + ' draftó' : 'Draftaste'} ${entry.label}: tiene que llevar ${entry.stone}.`, [entry.stone]);
     else if (!entry.stone && sp) {
       const uses = STONE.get(toID(set.item));
-      if (uses && uses.some(u => toID(u.base) === toID(sp.n))) add('item', 'e', `Draftaste ${sp.n} sin megaevolución: no puede llevar ${ITEM.get(toID(set.item))}.`);
+      if (uses && uses.some(u => toID(u.base) === toID(sp.n))) add('item', 'e', `${who ? who + ' draftó' : 'Draftaste'} ${sp.n} sin megaevolución: no puede llevar ${ITEM.get(toID(set.item))}.`);
     }
   }
   if (!set.nature) add('nature', 'w', 'Sin naturaleza: Showdown pondrá Serious.');
@@ -519,7 +528,12 @@ function validateSet(set, entry) {
 }
 
 function validateAll() {
-  const per = state.sets.map(s => validateSet(s, entryOf(s)));
+  const sim = simPlayer();
+  const per = state.sets.map(s => entryOf(s) ? validateSet(s, entryOf(s)) : validateSet(s, simEntryOf(s), sim && sim.name));
+  if (sim) state.sets.forEach((s, i) => {
+    const sp = SP.get(toID(s.species));
+    if (sp && !simEntryOf(s)) per[i].push({f: 'species', sev: 'e', msg: `${sim.name} no draftó ${sp.n}. Su draft: ${sim.roster.join(', ')}.`, sugg: [...new Set(sim.entries.map(e => e.species))]});
+  });
   const groups = (keyFn) => {
     const g = new Map();
     state.sets.forEach((s, i) => { const k = keyFn(s); if (k) (g.get(k) || g.set(k, []).get(k)).push(i); });
@@ -712,7 +726,7 @@ function megaOf(set, sp) {
 
 const SUB_UDL = 'Ueb0 Draft League, temporada 2. Formato Champions con la pool de Pokémon de la Reg. M-A y objetos, movimientos y habilidades de la Reg. M-B. Elige tu nombre, completa los Pokémon de tu draft y exporta el equipo para Showdown.';
 const SUB_UDL_ON = 'Ueb0 Draft League, temporada 2. Formato Champions con la pool de Pokémon de la Reg. M-A y objetos, movimientos y habilidades de la Reg. M-B. Inicia sesión, completa los Pokémon de tu draft y publica tu equipo para el torneo.';
-const SUB_GEN = 'Modo general: lista libre con la pool de Pokémon de la Reg. M-A y objetos, movimientos y habilidades de la Reg. M-B. Edita tus Pokémon y exporta el equipo para Showdown.';
+const SUB_GEN = 'Modo general: lista libre con la pool de Pokémon de la Reg. M-A y objetos, movimientos y habilidades de la Reg. M-B. Edita tus Pokémon y exporta el equipo para Showdown. Con «Validar como» se comprueba también contra el draft de un participante.';
 function renderTop() {
   $('brand-sub').textContent = isUDL() ? (online() ? SUB_UDL_ON : SUB_UDL) : SUB_GEN;
   renderNet();
@@ -746,11 +760,11 @@ function renderList() {
     return;
   }
   list.className = '';
-  $('ltitle').textContent = isUDL() ? curPlayer().name : 'Tu lista';
+  $('ltitle').textContent = isUDL() ? curPlayer().name : simPlayer() ? `Como ${simPlayer().name}` : 'Tu lista';
   $('count').textContent = state.sets.length === 1 ? '1 Pokémon' : `${state.sets.length} Pokémon`;
   foot.innerHTML = isUDL()
     ? (online() ? pubLineHTML() + '<button data-act="reset">Reiniciar</button>' : '<button data-act="change">Cambiar de participante</button><button data-act="reset">Reiniciar</button>')
-    : '<button data-act="add">Añadir Pokémon</button><button data-act="clear">Vaciar</button>';
+    : `<label class="sim">Validar como<select id="sim"><option value="">Nadie (lista libre)</option>${UDL.players.map(p => `<option value="${esc(p.name)}" ${store.gen.sim === p.name ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label><button data-act="add">Añadir Pokémon</button><button data-act="clear">Vaciar</button>`;
   list.innerHTML = state.sets.map((s, i) => {
     const issues = V.per[i] || [];
     const e = issues.filter(x => x.sev === 'e').length;
@@ -1110,7 +1124,8 @@ async function renderStatusImage() {
   const W = 900, P = 30, ICON = 104, FS = 16, LH = 24, TW = W - 2 * P - 34;
   const plural = (n, a, b) => `${n} ${n === 1 ? a : b}`;
   const title = kind === 'error' ? 'Equipo no válido' : kind === 'warn' ? 'Showdown completará estos datos' : 'Equipo válido';
-  const sub1 = p ? `${p.name}, Ueb0 Draft League, temporada 2` : 'Ueb0 Builder, modo general';
+  const sim = simPlayer();
+  const sub1 = p ? `${p.name}, Ueb0 Draft League, temporada 2` : sim ? `Como ${sim.name} (simulación), Ueb0 Draft League, temporada 2` : 'Ueb0 Builder, modo general';
   const sub2 = kind === 'error' ? `${plural(V.errors, 'error', 'errores')}${V.warnings ? ' y ' + plural(V.warnings, 'aviso', 'avisos') : ''}. No se puede usar tal cual.`
     : kind === 'warn' ? `Faltan ${plural(V.warnings, 'dato', 'datos')}: al importarlo, Showdown los rellenará por su cuenta.`
     : `${plural(state.sets.length, 'Pokémon revisado', 'Pokémon revisados')}: todo es legal en el formato.`;
@@ -1158,7 +1173,7 @@ async function renderStatusImage() {
   }
   ctx.fillStyle = PP.attr;
   ctx.fillText('Champions: pool de la Reg. M-A con objetos, movimientos y habilidades de la Reg. M-B.', P, c.height - P - LH + (LH - FS) / 2);
-  const name = `${kind === 'error' ? 'Equipo no válido' : kind === 'warn' ? 'Avisos' : 'Equipo válido'} - ${p ? p.name : 'lista'}.png`;
+  const name = `${kind === 'error' ? 'Equipo no válido' : kind === 'warn' ? 'Avisos' : 'Equipo válido'} - ${p ? p.name : sim ? 'como ' + sim.name : 'lista'}.png`;
   return {blob: await new Promise(res => c.toBlob(res, 'image/png')), name};
 }
 async function copyStatusImage(btn) {
@@ -1390,7 +1405,8 @@ async function saveExport(text, png, pngName) {
 let lastPng = null, lastLink = '';
 async function makeImage(p, pngName) {
   let png = null;
-  try { png = await renderImage(state.sets, p ? {title: p.name, sub: 'Ueb0 Draft League, temporada 2'} : null); } catch (e) { png = null; }
+  const sim = simPlayer();
+  try { png = await renderImage(state.sets, p ? {title: p.name, sub: 'Ueb0 Draft League, temporada 2'} : sim ? {title: `Como ${sim.name}`, sub: 'Simulación, Ueb0 Draft League, temporada 2'} : null); } catch (e) { png = null; }
   if (lastPng) URL.revokeObjectURL(lastPng.url);
   lastPng = png ? {blob: png, name: pngName, url: URL.createObjectURL(png)} : null;
   return png;
@@ -1614,6 +1630,13 @@ $('btnImport').addEventListener('click', openImport);
 $('btnExport').addEventListener('click', () => canPublish() ? doPublish() : doExport(false));
 $('stamp').addEventListener('click', showIssues);
 function renderAll() { activate(); V = validateAll(); renderTop(); renderList(); renderStamp(); renderEditor(); }
+$('rfoot').addEventListener('change', e => {
+  if (e.target.id !== 'sim') return;
+  store.gen.sim = e.target.value;
+  V = validateAll(); renderList(); renderStamp(); renderEditor(); save();
+  toast(store.gen.sim ? `Validando como ${store.gen.sim}` : 'Lista libre: sin draft');
+  const sel = $('sim'); if (sel) sel.focus();
+});
 $('rfoot').addEventListener('click', e => {
   const b = e.target.closest('button');
   if (!b) return;

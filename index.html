@@ -323,6 +323,12 @@ async function onCard(e) {
   if (!e.target.closest('.tcard > button')) return;
   const j = jug(n);
   const f = fechaRev();
+  const mine = ME && ME.jugador === n;
+  if (mine && j && !j.entregado) {
+    if (!revelado()) aviso('Aún no has entregado tu equipo', `<p>Para entregarlo, hazlo desde el Builder: entra con Discord, completa tu draft y pulsa «Publicar equipo». Tienes hasta el ${esc(fmtFecha(f))}.</p><p><a class="btnlink" href="builder/">Ir al Builder</a></p>`, f);
+    else aviso('No entregaste tu equipo', '<p>El plazo terminó antes de que publicaras tu equipo. Si necesitas entregarlo, habla con los administradores.</p>');
+    return;
+  }
   if (!revelado()) {
     if (j && !j.entregado) aviso(`${n} todavía no ha subido su equipo`, `<p>Cuando lo suba, se podrá ver aquí a partir del ${esc(fmtFecha(f))}.</p>`, f);
     else aviso('Aún no se puede ver', `<p>${j ? `${esc(n)} ya ha entregado su equipo. ` : ''}Los equipos se revelan el ${esc(fmtFecha(f))}.</p>`, f);

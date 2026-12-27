@@ -119,3 +119,5 @@ table.std tr.lead td:first-child { color: var(--amber); }
   table.std th:nth-child(6), table.std td:nth-child(6), table.std th:nth-child(7), table.std td:nth-child(7) { display: none; }
   table.std th, table.std td { padding: 10px 8px; }
 }
+.btnlink { display: inline-flex; align-items: center; min-height: 40px; padding: 0 16px; border-radius: 6px; background: #f0f0f0; color: #000; font-weight: 600; text-decoration: none; }
+.btnlink:hover { background: #fff; }
