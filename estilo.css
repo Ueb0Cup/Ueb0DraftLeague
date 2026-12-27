@@ -33,6 +33,9 @@ button.pri { background: #f0f0f0; color: #000; border-color: #f0f0f0; font-weigh
 .reveal .clock { font: 400 clamp(44px, 8vw, 84px)/1 UebMono, monospace; font-variant-numeric: tabular-nums; margin: 6px 0; }
 .reveal .when { color: #c8c8c8; }
 .reveal.done .clock { font-size: clamp(28px, 4vw, 40px); color: var(--ok); }
+.reveal .row { display: flex; align-items: center; justify-content: flex-end; gap: 12px 24px; flex-wrap: wrap; }
+@media (max-width: 760px) { .reveal .row { justify-content: flex-start; } }
+.reveal .sent { font: 400 clamp(20px, 2.6vw, 28px)/1 UebMono, monospace; color: var(--ok); border: 1px solid var(--ok); border-radius: 8px; padding: 8px 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 .cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px 24px; padding: 8px 0 40px; }
 @media (max-width: 860px) { .cards { grid-template-columns: minmax(0, 1fr); } }
