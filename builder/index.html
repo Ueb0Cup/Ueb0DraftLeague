@@ -667,6 +667,8 @@ function parseImport(text) {
       else if ((m = l.match(/^gender:\s*([MF])/i))) { if (!set.gender) set.gender = m[1].toUpperCase(); }
       else if ((m = l.match(/^shiny:\s*(.*)$/i))) set.shiny = /^(yes|s[ií]|true|1)$/i.test(m[1].trim());
       else if (/^(happiness|pokeball):/i.test(l)) { /* sin efecto */ }
+      // Equipos pegados sin línea en blanco entre Pokémon: tras los movimientos (o con «@») empieza otro
+      else if (set.moves.some(Boolean) || extra.length || / @ /.test(l)) break;
       else set.notes.push(`Línea ignorada: «${l}».`);
     }
     if (extra.length) set.notes.push(`Movimientos de más ignorados: ${extra.join(', ')}.`);

@@ -84,27 +84,47 @@ const base = () => location.href.split('#')[0];
 
 /* ---------- Lectura del texto de Showdown ---------- */
 function parse(text) {
-  const blocks = String(text).replace(/\r\n?/g, '\n').split(/\n\s*\n/).map(b => b.trim()).filter(Boolean);
-  return blocks.map(b => {
-    const lines = b.split('\n').map(l => l.trim()).filter(Boolean);
-    let head = lines[0], item = '', gender = '', nick = '', species;
-    const at = head.lastIndexOf('@');
-    if (at >= 0) { item = head.slice(at + 1).trim(); head = head.slice(0, at).trim(); }
-    const g = head.match(/\((M|F)\)$/);
-    if (g) { gender = g[1]; head = head.slice(0, -3).trim(); }
-    species = head;
-    if (head.endsWith(')')) { const p = head.lastIndexOf('('); if (p > 0) { nick = head.slice(0, p).trim(); species = head.slice(p + 1, -1).trim(); } }
-    const s = {nick, species, gender, item, ability: '', shiny: false, nature: '', evs: {}, moves: []};
-    for (const l of lines.slice(1)) {
-      let m;
-      if (/^[-~]/.test(l)) s.moves.push(l.slice(1).trim());
-      else if (/^ability:/i.test(l)) s.ability = l.slice(8).trim();
-      else if (/^shiny:/i.test(l)) s.shiny = /^(yes|s[ií]|true)/i.test(l.slice(6).trim());
-      else if (/^evs:/i.test(l)) for (const part of l.slice(4).split('/')) { const mm = part.trim().match(/^(\d+)\s+(.+)$/); if (mm && ALIAS[toID(mm[2])]) s.evs[ALIAS[toID(mm[2])]] = +mm[1]; }
-      else if ((m = l.match(/^([A-Za-z]+)\s+Nature$/i))) s.nature = m[1];
-    }
-    return s;
-  });
+  const lines = String(text).replace(/\r\n?/g, '\n').split('\n').map(l => l.trim());
+  const isAttr = l => /^[-~]/.test(l) || /^(ability|level|shiny|evs|ivs|tera type|gender|happiness|pokeball|dynamax level|gigantamax|hidden power):/i.test(l) || /^[A-Za-z]+\s+Nature$/i.test(l);
+  const sets = [];
+  let cur = null;
+  const head = line => {
+    let h = line, item = '', gender = '', nick = '', species;
+    const at = h.lastIndexOf('@');
+    if (at >= 0) { item = h.slice(at + 1).trim(); h = h.slice(0, at).trim(); }
+    const g = h.match(/\((M|F)\)$/);
+    if (g) { gender = g[1]; h = h.slice(0, -3).trim(); }
+    species = h;
+    if (h.endsWith(')')) { const p = h.lastIndexOf('('); if (p > 0) { nick = h.slice(0, p).trim(); species = h.slice(p + 1, -1).trim(); } }
+    return {nick, species, gender, item, ability: '', shiny: false, nature: '', evs: {}, moves: []};
+  };
+  for (const l of lines) {
+    if (!l || l.startsWith('===')) { cur = null; continue; }
+    // Sin línea en blanco entre Pokémon: tras los movimientos (o con «@») empieza otro
+    if (!cur || (!isAttr(l) && (cur.moves.length || / @ /.test(l)))) { cur = head(l); sets.push(cur); continue; }
+    let m;
+    if (/^[-~]/.test(l)) cur.moves.push(l.slice(1).trim());
+    else if (/^ability:/i.test(l)) cur.ability = l.slice(8).trim();
+    else if (/^shiny:/i.test(l)) cur.shiny = /^(yes|s[ií]|true)/i.test(l.slice(6).trim());
+    else if (/^evs:/i.test(l)) for (const part of l.slice(4).split('/')) { const mm = part.trim().match(/^(\d+)\s+(.+)$/); if (mm && ALIAS[toID(mm[2])]) cur.evs[ALIAS[toID(mm[2])]] = +mm[1]; }
+    else if ((m = l.match(/^([A-Za-z]+)\s+Nature$/i))) cur.nature = m[1];
+  }
+  return sets;
+}
+
+// Mismo texto con una línea en blanco entre Pokémon, para que Showdown lo importe bien
+function spaced(text) {
+  const out = [];
+  let inSet = false, moves = false;
+  const isAttr = l => /^[-~]/.test(l) || /^(ability|level|shiny|evs|ivs|tera type|gender|happiness|pokeball|dynamax level|gigantamax|hidden power):/i.test(l) || /^[A-Za-z]+\s+Nature$/i.test(l);
+  for (const raw of String(text).replace(/\r\n?/g, '\n').split('\n')) {
+    const l = raw.trim();
+    if (!l) { if (inSet) out.push(''); inSet = false; moves = false; continue; }
+    if (inSet && !isAttr(l) && (moves || / @ /.test(l))) { out.push(''); moves = false; }
+    out.push(l); inSet = true;
+    if (/^[-~]/.test(l)) moves = true;
+  }
+  return out.join('\n').replace(/\n{3,}/g, '\n\n').trim();
 }
 
 /* ---------- Pintar el equipo ---------- */
@@ -265,7 +285,7 @@ async function showHome() {
   $('#go').onclick = async () => {
     const t = $('#p').value.trim();
     if (!t) { $('#out').innerHTML = '<span class="err">Pega primero el equipo.</span>'; return; }
-    location.hash = await encode({v: 1, t: $('#t').value.trim(), s: 'Ueb0 Draft League', p: t});
+    location.hash = await encode({v: 1, t: $('#t').value.trim(), s: 'Ueb0 Draft League', p: spaced(t)});
   };
   const lo = $('#logout');
   if (lo) lo.onclick = async () => { try { await api('/api/salir', {}); } catch (e) {} try { localStorage.removeItem(LS_SES); } catch (e) {} showHome(); };
