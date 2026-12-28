@@ -127,3 +127,15 @@ table.std tr.lead td:first-child { color: var(--amber); }
 .btnlink:hover { background: #fff; }
 .tcard .adm .admlink { display: inline-flex; align-items: center; min-height: 32px; padding: 0 10px; font-size: 14px; border: 1px solid #555; border-radius: 6px; color: #fff; text-decoration: none; }
 .tcard .adm .admlink:hover { border-color: #aaa; }
+.dot.bad { background: #ff3b30; }
+.nover { color: #b388ff; font-weight: 600; cursor: help; border-bottom: 1px dotted #b388ff; font-size: .9em; }
+.ban { cursor: help; }
+[data-tip] { position: relative; }
+[data-tip]:hover::after, [data-tip]:focus::after {
+  content: attr(data-tip); position: absolute; left: 0; top: calc(100% + 6px); z-index: 50;
+  width: max-content; max-width: 300px; white-space: normal; text-align: left;
+  background: #1c1c1c; color: #fff; border: 1px solid #555; border-radius: 6px; padding: 8px 10px;
+  font: 400 13px/1.4 system-ui, "Segoe UI", sans-serif; letter-spacing: 0; text-transform: none;
+}
+.dot.inl { display: inline-block; vertical-align: middle; margin-left: 6px; cursor: help; }
+.tipd { cursor: help; border-bottom: 1px dotted currentColor; }

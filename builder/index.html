@@ -330,6 +330,8 @@ const blankEVs = () => ({hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0});
 const newSet = () => ({id: rid(), nick: '', species: '', gender: '', shiny: false, item: '', ability: '', nature: '', evs: blankEVs(), moves: ['', '', '', ''], notes: []});
 // store guarda los dos modos; state apunta a la lista que se está editando.
 let store = {mode: 'udl', gen: {sets: [], sel: 0}, udl: {player: '', teams: {}}};
+// Administrador corrigiendo el equipo de alguien: {jugador, prevMode, stash (la lista general guardada)}
+let EDIT = null;
 let state = {sets: [], sel: 0};
 const isUDL = () => store.mode === 'udl';
 const curPlayer = () => isUDL() ? playerOf(store.udl.player) : null;
@@ -411,7 +413,7 @@ let saveT;
 function save() {
   clearTimeout(saveT);
   saveT = setTimeout(() => {
-    const body = JSON.stringify(store);
+    const body = JSON.stringify(EDIT ? {...store, mode: EDIT.prevMode, gen: EDIT.stash} : store);
     try {
       if (SERVER) fetch('/api/state', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-TB': '1'}, body}).catch(() => {});
       else localStorage.setItem(LS_KEY, body);
@@ -764,10 +766,11 @@ function renderList() {
     return;
   }
   list.className = '';
-  $('ltitle').textContent = isUDL() ? curPlayer().name : simPlayer() ? `Como ${simPlayer().name}` : 'Tu lista';
+  $('ltitle').textContent = isUDL() ? curPlayer().name : EDIT ? `Equipo de ${EDIT.jugador}` : simPlayer() ? `Como ${simPlayer().name}` : 'Tu lista';
   $('count').textContent = state.sets.length === 1 ? '1 Pokémon' : `${state.sets.length} Pokémon`;
   foot.innerHTML = isUDL()
     ? (online() ? pubLineHTML() + '<button data-act="reset">Reiniciar</button>' : '<button data-act="change">Cambiar de participante</button><button data-act="reset">Reiniciar</button>')
+    : EDIT ? `${pubLineHTML()}<button data-act="add">Añadir Pokémon</button><button data-act="clear">Vaciar</button>`
     : `<label class="sim">Validar como<select id="sim"><option value="">Nadie (lista libre)</option>${UDL.players.map(p => `<option value="${esc(p.name)}" ${store.gen.sim === p.name ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label><button data-act="add">Añadir Pokémon</button><button data-act="clear">Vaciar</button>`;
   list.innerHTML = state.sets.map((s, i) => {
     const issues = V.per[i] || [];
@@ -1134,7 +1137,7 @@ async function renderStatusImage() {
   const plural = (n, a, b) => `${n} ${n === 1 ? a : b}`;
   const title = kind === 'error' ? 'Equipo no válido' : kind === 'warn' ? 'Showdown completará estos datos' : 'Equipo válido';
   const sim = simPlayer();
-  const sub1 = p ? `${p.name}, Ueb0 Draft League, temporada 2` : sim ? `Como ${sim.name} (simulación), Ueb0 Draft League, temporada 2` : 'Ueb0 Builder, modo general';
+  const sub1 = p ? `${p.name}, Ueb0 Draft League, temporada 2` : EDIT ? `${EDIT.jugador} (edición del administrador), Ueb0 Draft League, temporada 2` : sim ? `Como ${sim.name} (simulación), Ueb0 Draft League, temporada 2` : 'Ueb0 Builder, modo general';
   const sub2 = kind === 'error' ? `${plural(V.errors, 'error', 'errores')}${V.warnings ? ' y ' + plural(V.warnings, 'aviso', 'avisos') : ''}. No se puede usar tal cual.`
     : kind === 'warn' ? `Faltan ${plural(V.warnings, 'dato', 'datos')}: al importarlo, Showdown los rellenará por su cuenta.`
     : `${plural(state.sets.length, 'Pokémon revisado', 'Pokémon revisados')}: todo es legal en el formato.`;
@@ -1492,7 +1495,7 @@ async function doExport(withWarnings) {
 const NET = {on: false, api: '', ses: '', me: null, est: null, err: '', edit: null};
 const LS_SES = 'ueb0-sesion';
 const online = () => NET.on && !NET.err;
-const editing = () => online() && isUDL() && !!NET.edit && !!(NET.me && NET.me.admin);
+const editing = () => online() && !!EDIT && !!(NET.me && NET.me.admin);
 const canPublish = () => editing() || (online() && isUDL() && !!(NET.me && NET.me.jugador) && !!NET.est && !NET.est.revelado);
 const fmtFecha = iso => new Date(iso).toLocaleString('es-ES', {timeZone: 'Europe/Madrid', day: 'numeric', month: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit'}).replace(',', ' a las');
 async function netInit() {
@@ -1536,31 +1539,35 @@ async function netRefresh() {
   } catch (e) {
     if (e.net || !NET.est) NET.err = e.message;
   }
-  if (NET.edit && !(NET.me && NET.me.admin)) NET.edit = null;
-  if (online()) store.udl.player = NET.edit ? NET.edit.jugador : NET.me && NET.me.jugador ? NET.me.jugador : '';
+  if (EDIT && !(NET.me && NET.me.admin)) leaveEdit();
+  if (online()) store.udl.player = NET.me && NET.me.jugador ? NET.me.jugador : '';
   renderAll(); save();
 }
-// Administrador: cargar el equipo publicado de alguien para corregirlo
+// Administrador: cargar el equipo de alguien para corregirlo o subirlo. Se edita como lista libre
+// validada contra su draft, así se puede guardar tal cual aunque no sea válido.
 function enterEdit(name) {
   const p = playerOf(name);
   if (!p || !online()) return;
   if (!(NET.me && NET.me.admin)) { toast('Solo los administradores pueden editar equipos de otros.'); return; }
-  NET.edit = {jugador: p.name};
-  store.mode = 'udl'; store.udl.player = p.name;
-  store.udl.teams[p.name] = {sets: p.entries.map(templateSet), sel: 0};
-  activate();
+  if (EDIT) leaveEdit();
   const row = NET.est && NET.est.jugadores.find(j => j.nombre === p.name);
-  let msg = `${p.name} no tiene equipo publicado: complétalo y guárdalo.`;
-  if (row && row.texto) {
-    const {done, left} = placeIntoDraft(parseImport(row.texto));
-    msg = `Equipo de ${p.name} cargado (${done.size} Pokémon)${left.length ? `. Sin hueco en su draft: ${left.join('; ')}` : ''}.`;
-  }
+  const sets = row && row.texto ? parseImport(row.texto) : p.entries.map(templateSet);
+  EDIT = {jugador: p.name, prevMode: store.mode, stash: store.gen};
+  store.gen = {sets, sel: 0, sim: p.name};
+  store.mode = 'gen';
+  activate();
   history.replaceState(null, '', location.pathname + location.search + '#editar=' + encodeURIComponent(p.name));
   renderAll(); save();
-  toast(msg);
+  toast(row && row.texto ? `Equipo de ${p.name} cargado (${sets.length} Pokémon)` : `${p.name} no tiene equipo: pega el suyo con Importar o complétalo aquí.`);
+}
+function leaveEdit() {
+  if (!EDIT) return;
+  store.gen = EDIT.stash; store.mode = EDIT.prevMode;
+  EDIT = null;
+  activate();
 }
 function exitEdit() {
-  NET.edit = null;
+  leaveEdit();
   history.replaceState(null, '', location.pathname + location.search);
   netRefresh();
 }
@@ -1573,7 +1580,7 @@ async function netLogout() {
 }
 function renderNet() {
   const acct = $('acct'), plazo = $('plazo');
-  $('btnExport').textContent = editing() ? `Guardar equipo de ${NET.edit.jugador}` : canPublish() ? 'Publicar equipo' : 'Exportar export.txt';
+  $('btnExport').textContent = editing() ? `Guardar equipo de ${EDIT.jugador}` : canPublish() ? 'Publicar equipo' : 'Exportar export.txt';
   if (!NET.on) { acct.hidden = true; plazo.hidden = true; return; }
   acct.hidden = false;
   if (NET.err) {
@@ -1587,22 +1594,25 @@ function renderNet() {
     ? `<span class="who">${u.avatar ? `<img src="https://cdn.discordapp.com/avatars/${esc(u.id)}/${esc(u.avatar)}.png?size=64" alt="">` : ''}<span>${esc(u.nombre)}<small>${esc(NET.me.jugador || 'Sin vincular')}</small></span></span><button data-act="logout">Salir</button>`
     : '<button class="discord" data-act="login">Iniciar sesión con Discord</button>';
   plazo.hidden = !NET.est;
-  if (editing()) { plazo.hidden = false; plazo.innerHTML = `<span class="editban">Modo administrador: estás editando el equipo de ${esc(NET.edit.jugador)}.</span> <button data-act="exitedit">Salir de la edición</button>`; return; }
+  if (editing()) { plazo.hidden = false; plazo.innerHTML = `<span class="editban">Modo administrador: estás editando el equipo de ${esc(EDIT.jugador)}.</span> <button data-act="shadow" title="Guarda el equipo sin la marca de «corregido por un administrador»">Shadow Edit</button> <button data-act="exitedit">Salir de la edición</button>`; return; }
   if (NET.est) plazo.innerHTML = NET.est.revelado
     ? `Los equipos ya se han revelado. <a href="../">Ver los equipos</a>`
     : `Plazo para publicar: hasta el ${esc(fmtFecha(NET.est.fecha))}. <a href="../">Ver quién ha entregado</a>`;
 }
 function pubLineHTML() {
   if (editing()) {
-    const row = NET.est && NET.est.jugadores.find(j => j.nombre === NET.edit.jugador);
-    return `<p class="pub"><b>Editando como administrador.</b> ${row && row.entregado ? `Publicado el ${esc(fmtFecha(row.entregado))}${row.editado ? ', ya corregido antes' : ''}.` : 'Sin equipo publicado.'}</p>`;
+    const row = NET.est && NET.est.jugadores.find(j => j.nombre === EDIT.jugador);
+    return `<p class="pub"><b>Editando como administrador.</b> ${row && row.entregado ? `Entregado el ${esc(fmtFecha(row.entregado))}${row.verificado === false ? ', no verificado' : row.editado ? ', ya corregido antes' : ''}.` : 'Sin equipo: lo que guardes saldrá como no verificado.'}</p>`;
   }
   if (!NET.me || !NET.me.jugador) return '';
   const e = NET.me.entrega;
   if (e) return `<p class="pub"><b>Publicado</b> el ${esc(fmtFecha(e.cuando))}${e.estado === 'aviso' ? ', con avisos' : ''}.</p>`;
   return NET.est && NET.est.revelado ? '<p class="pub no"><b>No publicaste equipo.</b></p>' : '<p class="pub no"><b>Aún sin publicar.</b></p>';
 }
-$('plazo').addEventListener('click', e => { if (e.target.closest('[data-act="exitedit"]')) exitEdit(); });
+$('plazo').addEventListener('click', e => {
+  if (e.target.closest('[data-act="exitedit"]')) exitEdit();
+  else if (e.target.closest('[data-act="shadow"]') && editing()) doPublish(true);
+});
 $('acct').addEventListener('click', e => {
   const b = e.target.closest('button');
   if (!b) return;
@@ -1627,23 +1637,32 @@ async function statusPreview() {
   lastStatus = r ? {...r, url: URL.createObjectURL(r.blob)} : null;
   return lastStatus ? `<img class="preview" src="${lastStatus.url}" alt="Estado del equipo"><p><button data-act="copyimg">Copiar imagen</button></p>` : '';
 }
-async function doPublish() {
+// sombra: «Shadow Edit» del administrador, se guarda sin la marca de corregido
+async function doPublish(sombra = false) {
   if (!state.sets.length) return;
   V = validateAll();
   const img = await statusPreview();
-  if (V.errors) {
-    modal('Equipo no válido', `<p>Con errores no se puede publicar. Corrígelos: pulsa Ir para ir al campo.</p>${img}${issuesListHTML(false)}`, [{label: 'Cerrar', pri: true}]);
+  if (editing()) {
+    const name = EDIT.jugador;
+    const row = NET.est && NET.est.jugadores.find(j => j.nombre === name);
+    const verified = !!(row && row.entregado && row.verificado !== false);
+    const marca = sombra
+      ? (verified ? '<b>Shadow Edit:</b> no saldrá como corregido; parecerá que lo ha actualizado el propio entrenador.'
+        : '<b>Shadow Edit:</b> no saldrá como corregido, pero seguirá como <b>No verificado</b> porque el entrenador no lo publicó él mismo.')
+      : verified ? 'Saldrá como corregido por un administrador.' : 'Saldrá como <b>No verificado</b>: no lo ha publicado el propio entrenador.';
+    modal(sombra ? `Shadow Edit del equipo de ${name}` : `¿Guardar el equipo de ${name}?`, `${img}
+      <p>${row && row.entregado ? `Sustituirá al equipo que tiene entregado ${esc(name)}.` : `${esc(name)} no tenía equipo: quedará entregado con este.`}
+      ${marca}
+      Se puede guardar aunque haya pasado el plazo.</p>
+      ${V.errors ? `<p class="err-line">Tiene ${V.errors} ${V.errors === 1 ? 'error' : 'errores'}: se guardará como <b>Rechazado</b> y en su equipo saldrá 🚫 en todo lo que no es legal.</p>` : ''}
+      ${V.errors || V.warnings ? issuesListHTML(false) : ''}`, [
+      {label: 'Cancelar'},
+      {label: (sombra ? 'Guardar sin marcar' : 'Guardar') + (V.errors ? ' (rechazado)' : ''), pri: true, run: () => { setTimeout(() => publishNow(sombra)); }},
+    ]);
     return;
   }
-  if (editing()) {
-    const name = NET.edit.jugador;
-    const row = NET.est && NET.est.jugadores.find(j => j.nombre === name);
-    modal(`¿Guardar el equipo de ${name}?`, `${img}
-      <p>${row && row.entregado ? `Sustituirá al equipo que tiene publicado ${esc(name)}.` : `${esc(name)} no tenía equipo: quedará publicado con este.`} Se marcará como corregido por un administrador. Se puede guardar aunque haya pasado el plazo.</p>
-      ${V.warnings ? issuesListHTML(false) : ''}`, [
-      {label: 'Cancelar'},
-      {label: 'Guardar', pri: true, run: () => { setTimeout(publishNow); }},
-    ]);
+  if (V.errors) {
+    modal('Equipo no válido', `<p>Con errores no se puede publicar. Corrígelos: pulsa Ir para ir al campo.</p>${img}${issuesListHTML(false)}`, [{label: 'Cerrar', pri: true}]);
     return;
   }
   const prev = NET.me.entrega;
@@ -1657,17 +1676,35 @@ async function doPublish() {
     {label: 'Sí, publicar', pri: true, run: () => { setTimeout(publishNow); }},
   ]);
 }
-async function publishNow() {
+// Lo que no es legal en cada Pokémon, para marcarlo con 🚫 en la web.
+// El índice de movimiento cuenta solo los que se exportan (los huecos vacíos no salen).
+function illegalMarks() {
+  const out = [];
+  state.sets.forEach((s, i) => {
+    for (const is of V.per[i] || []) {
+      if (is.sev !== 'e') continue;
+      let f = is.f;
+      const m = /^m(\d)$/.exec(f);
+      if (m) {
+        const slot = +m[1];
+        f = s.moves.some(x => x.trim()) ? 'm' + s.moves.slice(0, slot).filter(x => x.trim()).length : 'species';
+      } else if (!['item', 'ability', 'evs', 'nature', 'gender'].includes(f)) f = 'species';
+      out.push({i, f, msg: is.msg});
+    }
+  });
+  return out;
+}
+async function publishNow(sombra = false) {
   const text = exportText(state.sets);
   const p = curPlayer();
   let r;
   if (editing()) {
-    const name = NET.edit.jugador;
-    try { await api('/api/admin/editar', {jugador: name, texto: text, estado: V.warnings ? 'aviso' : 'valido'}); }
+    const name = EDIT.jugador;
+    try { await api('/api/admin/editar', {jugador: name, texto: text, estado: V.errors ? 'no_valido' : V.warnings ? 'aviso' : 'valido', marcas: illegalMarks(), sombra}); }
     catch (e) { modal('No se ha guardado', `<p class="err-line">${esc(e.message)}</p><p>El equipo sigue aquí, no se ha perdido nada.</p>`, [{label: 'Cerrar', pri: true}]); return; }
     await netRefresh();
-    modal(`Equipo de ${name} guardado`, `<div class="where"><p class="big">Corrección guardada</p>
-        <p>El equipo de ${esc(name)} ya está actualizado en la web y marcado como corregido por un administrador.</p>
+    modal(`Equipo de ${name} guardado`, `<div class="where"><p class="big">${sombra ? 'Shadow Edit guardado' : 'Corrección guardada'}</p>
+        <p>El equipo de ${esc(name)} ya está actualizado en la web${V.errors ? ', como rechazado' : ''}${sombra ? ', sin la marca de corregido' : ''}.</p>
         <p><a href="../#e/${encodeURIComponent(name)}" target="_blank" rel="noopener">Ver su equipo en la web</a></p></div>
       <p><button data-act="copy">Copiar texto</button></p>
       <textarea id="exp-text" readonly aria-label="Texto para Showdown">${esc(text)}</textarea>`, [
@@ -1702,7 +1739,7 @@ $('btnExport').addEventListener('click', () => canPublish() ? doPublish() : doEx
 $('stamp').addEventListener('click', showIssues);
 function renderAll() { activate(); V = validateAll(); renderTop(); renderList(); renderStamp(); renderEditor(); }
 $('rfoot').addEventListener('change', e => {
-  if (e.target.id !== 'sim') return;
+  if (e.target.id !== 'sim' || EDIT) return;
   store.gen.sim = e.target.value;
   V = validateAll(); renderList(); renderStamp(); renderEditor(); save();
   toast(store.gen.sim ? `Validando como ${store.gen.sim}` : 'Lista libre: sin draft');
@@ -1733,6 +1770,7 @@ $('rfoot').addEventListener('click', e => {
 });
 document.querySelector('.modes').addEventListener('click', e => {
   const b = e.target.closest('[data-mode]');
+  if (b && EDIT) { const m = b.dataset.mode; exitEdit(); store.mode = m; renderAll(); save(); return; }
   if (!b || b.dataset.mode === store.mode) return;
   store.mode = b.dataset.mode;
   renderAll(); save();
