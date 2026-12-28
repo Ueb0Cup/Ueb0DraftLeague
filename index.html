@@ -385,7 +385,7 @@ function pintarTarjetas() {
     const sets = setsTarjeta(n);
     const clave = sets ? 'e:' + j.texto : 'd';
     if (card.dataset.tk === clave) return;
-    const reserva = setTimeout(() => tarjetaFija(im), 3500);
+    const reserva = setTimeout(() => tarjetaFija(im), 15000);
     try {
       const cv = await Tarjeta.dibujar(document.createElement('canvas'), n, sets);
       const blob = await new Promise(ok => cv.toBlob(ok, 'image/jpeg', 0.92));
