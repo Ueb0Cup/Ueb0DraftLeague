@@ -139,10 +139,11 @@ const NOVER = 'No verificado: este equipo lo ha añadido un administrador en nom
 // Nombre, color y descripción del estado de un equipo entregado
 function estadoEquipo(j) {
   const fix = !!(j.editado && j.verificado !== false), irr = j.estado === 'aviso';
-  if (j.estado === 'no_valido') return {dot: 'bad', txt: 'Rechazado', tip: 'Rechazado: el equipo no es legal. Dentro del equipo, lo que no cumple las normas está marcado con 🚫.', fix};
-  if (fix) return {dot: 'fix', txt: 'Corregido', irr, fix, tip: 'Corregido: un administrador ha corregido este equipo. ' + (irr ? 'Es legal, pero tiene cosas sin definir que Showdown completará al importarlo.' : 'Ahora cumple todas las normas de la liga.')};
-  if (irr) return {dot: 'warn', txt: 'Irregular', irr, fix, tip: 'Irregular: el equipo es legal, pero tiene cosas sin definir que Showdown completará al importarlo.'};
-  return {dot: 'ok', txt: 'Legal', fix, tip: 'Legal: el equipo cumple todas las normas de la liga.'};
+  if (j.estado === 'no_valido') return {dot: 'bad', txt: 'Rechazado', fix, tip: 'Rechazado: el equipo no es legal. Dentro del equipo, lo que no cumple las normas está marcado con 🚫.'};
+  if (j.tarde) return {dot: 'late', txt: 'Tarde', irr, fix, tip: 'Tarde: no se entregó una versión legal a tiempo, pero ahora es válido.'};
+  if (fix) return {dot: 'fix', txt: 'Corregido', irr, fix, tip: 'Corregido: entregado a tiempo y válido, pero un administrador lo modificó después.'};
+  if (irr) return {dot: 'warn', txt: 'Irregular', irr, fix, tip: 'Irregular: entregado a tiempo y válido, pero con cosas sin definir que Showdown completará al importarlo.'};
+  return {dot: 'ok', txt: 'Legal', fix, tip: 'Legal: entregado a tiempo, válido y sin cambios.'};
 }
 const conTip = (txt, tip) => `<span class="tipd" ${tipAttr(tip)}>${txt}</span>`;
 const tipAttr = t => `tabindex="0" data-tip="${esc(t)}" aria-label="${esc(t)}"`;
@@ -342,7 +343,7 @@ function renderCaps() {
         else if (e.fix) h = `<span class="dot fix"></span>${conTip('Equipo entregado (corregido)', 'Ha entregado su equipo y un administrador lo ha corregido. Podrás verlo cuando se revelen los equipos.')}`;
         else h = `<span class="dot ok"></span>${conTip('Equipo entregado', 'Ya ha publicado su equipo desde el Builder. Podrás verlo cuando se revelen los equipos.')}`;
         if (j.verificado === false) h += ` <span class="nover" ${tipAttr(NOVER)}>[No verificado]</span>`;
-      } else h = `<span class="dot"></span>${rev ? conTip('No subió equipo', 'Este entrenador no entregó su equipo antes de la revelación.') : conTip('Todavía no ha subido su equipo', 'Este entrenador todavía no ha publicado su equipo desde el Builder.')}`;
+      } else h = `<span class="dot"></span>${rev ? conTip('No subió equipo', 'No entregó su equipo a tiempo. Aún puede entregarlo con retraso desde el Builder.') : conTip('Todavía no ha subido su equipo', 'Este entrenador todavía no ha publicado su equipo desde el Builder.')}`;
       if (ME && ME.admin) {
         const b = [`<a class="admlink" href="builder/#editar=${encodeURIComponent(n)}">${j.entregado ? 'Editar equipo' : 'Subir equipo'}</a>`];
         if (j.entregado) b.push(`<button data-adm="borrar">Borrar equipo</button>`);
@@ -377,7 +378,7 @@ async function onCard(e) {
   const mine = ME && ME.jugador === n;
   if (mine && j && !j.entregado) {
     if (!revelado()) aviso('Aún no has entregado tu equipo', `<p>Para entregarlo, hazlo desde el Builder: entra con Discord, completa tu draft y pulsa «Publicar equipo». Tienes hasta el ${esc(fmtFecha(f))}.</p><p><a class="btnlink" href="builder/">Ir al Builder</a></p>`, f);
-    else aviso('No entregaste tu equipo', '<p>El plazo terminó antes de que publicaras tu equipo. Si necesitas entregarlo, habla con los administradores.</p>');
+    else aviso('No entregaste tu equipo a tiempo', '<p>Aún puedes entregarlo desde el Builder, pero saldrá como <b>Tarde</b>, no puede tener avisos y, una vez publicado, ya no podrás cambiarlo.</p><p><a class="btnlink" href="builder/">Ir al Builder</a></p>');
     return;
   }
   if (!revelado()) {
@@ -388,7 +389,7 @@ async function onCard(e) {
   if (!EST) await loadEstado();
   const k = jug(n);
   if (!k) { aviso('No se puede cargar', '<p>No se puede conectar con el servidor de la liga. Inténtalo dentro de un momento.</p>'); return; }
-  if (!k.entregado) { aviso(`${n} no subió equipo`, '<p>Este entrenador no publicó su equipo antes de la hora de revelación.</p>'); return; }
+  if (!k.entregado) { aviso(`${n} no subió equipo`, '<p>Este entrenador no entregó su equipo a tiempo. Si lo entrega con retraso, saldrá aquí como Tarde.</p>'); return; }
   location.hash = 'e/' + encodeURIComponent(n);
 }
 

@@ -1496,7 +1496,10 @@ const NET = {on: false, api: '', ses: '', me: null, est: null, err: '', edit: nu
 const LS_SES = 'ueb0-sesion';
 const online = () => NET.on && !NET.err;
 const editing = () => online() && !!EDIT && !!(NET.me && NET.me.admin);
-const canPublish = () => editing() || (online() && isUDL() && !!(NET.me && NET.me.jugador) && !!NET.est && !NET.est.revelado);
+// Pasado el plazo solo puede publicar (una vez, sin avisos) quien no entregó o tiene el equipo rechazado
+const isLate = () => !!(NET.est && NET.est.revelado);
+const lateOpen = () => !!(NET.me && (!NET.me.entrega || NET.me.entrega.estado === 'no_valido'));
+const canPublish = () => editing() || (online() && isUDL() && !!(NET.me && NET.me.jugador) && !!NET.est && (!isLate() || lateOpen()));
 const fmtFecha = iso => new Date(iso).toLocaleString('es-ES', {timeZone: 'Europe/Madrid', day: 'numeric', month: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit'}).replace(',', ' a las');
 async function netInit() {
   if (SERVER || location.protocol === 'file:' || window.claude) return;
@@ -1596,7 +1599,9 @@ function renderNet() {
   plazo.hidden = !NET.est;
   if (editing()) { plazo.hidden = false; plazo.innerHTML = `<span class="editban">Modo administrador: estás editando el equipo de ${esc(EDIT.jugador)}.</span> <button data-act="shadow" title="Guarda el equipo sin la marca de «corregido por un administrador»">Shadow Edit</button> <button data-act="exitedit">Salir de la edición</button>`; return; }
   if (NET.est) plazo.innerHTML = NET.est.revelado
-    ? `Los equipos ya se han revelado. <a href="../">Ver los equipos</a>`
+    ? (NET.me && NET.me.jugador && lateOpen()
+      ? `El plazo terminó el ${esc(fmtFecha(NET.est.fecha))}. ${NET.me.entrega ? 'Tu equipo fue rechazado' : 'No entregaste a tiempo'}: aún puedes publicarlo, pero saldrá como <b>Tarde</b>, no puede tener avisos y, una vez publicado, ya no podrás cambiarlo. <a href="../">Ver los equipos</a>`
+      : `Los equipos ya se han revelado. <a href="../">Ver los equipos</a>`)
     : `Plazo para publicar: hasta el ${esc(fmtFecha(NET.est.fecha))}. <a href="../">Ver quién ha entregado</a>`;
 }
 function pubLineHTML() {
@@ -1606,8 +1611,9 @@ function pubLineHTML() {
   }
   if (!NET.me || !NET.me.jugador) return '';
   const e = NET.me.entrega;
-  if (e) return `<p class="pub"><b>Publicado</b> el ${esc(fmtFecha(e.cuando))}${e.estado === 'aviso' ? ', con avisos' : ''}.</p>`;
-  return NET.est && NET.est.revelado ? '<p class="pub no"><b>No publicaste equipo.</b></p>' : '<p class="pub no"><b>Aún sin publicar.</b></p>';
+  if (e && e.estado === 'no_valido') return `<p class="pub no"><b>Rechazado:</b> tu equipo no es legal.${isLate() ? ' Aún puedes publicar uno válido.' : ''}</p>`;
+  if (e) return `<p class="pub"><b>Publicado</b> el ${esc(fmtFecha(e.cuando))}${e.tarde ? ', con retraso' : e.estado === 'aviso' ? ', con avisos' : ''}.</p>`;
+  return NET.est && NET.est.revelado ? '<p class="pub no"><b>No publicaste a tiempo.</b> Aún puedes publicarlo con retraso.</p>' : '<p class="pub no"><b>Aún sin publicar.</b></p>';
 }
 $('plazo').addEventListener('click', e => {
   if (e.target.closest('[data-act="exitedit"]')) exitEdit();
@@ -1663,6 +1669,19 @@ async function doPublish(sombra = false) {
   }
   if (V.errors) {
     modal('Equipo no válido', `<p>Con errores no se puede publicar. Corrígelos: pulsa Ir para ir al campo.</p>${img}${issuesListHTML(false)}`, [{label: 'Cerrar', pri: true}]);
+    return;
+  }
+  if (isLate()) {
+    if (V.warnings) {
+      modal('Fuera de plazo no se admiten avisos', `<p>El plazo terminó el ${esc(fmtFecha(NET.est.fecha))}. Con retraso solo se puede publicar un equipo completo, sin avisos. Corrígelos: pulsa Ir para ir al campo.</p>${img}${issuesListHTML(false)}`, [{label: 'Cerrar', pri: true}]);
+      return;
+    }
+    modal('¿Publicar con retraso?', `${img}
+      <p>El plazo terminó el <b>${esc(fmtFecha(NET.est.fecha))}</b>. Tu equipo se verá enseguida en la web y saldrá como <b>Tarde</b>.</p>
+      <p><b>Una vez publicado, ya no podrás cambiarlo.</b></p>`, [
+      {label: 'No'},
+      {label: 'Sí, publicar', pri: true, run: () => { setTimeout(publishNow); }},
+    ]);
     return;
   }
   const prev = NET.me.entrega;
@@ -1721,12 +1740,12 @@ async function publishNow(sombra = false) {
     if (relog) netRefresh();
     return;
   }
-  NET.me.entrega = {cuando: r.cuando, estado: V.warnings ? 'aviso' : 'valido', texto: text};
-  renderList();
+  NET.me.entrega = {cuando: r.cuando, estado: V.warnings ? 'aviso' : 'valido', texto: text, tarde: !!r.tarde};
+  renderAll();
   const saved = await saveFile('export.txt', text);
   const {linkPart, imgPart} = await linkAndImage(text, p);
-  modal('Equipo publicado', `<div class="where"><p class="big">Publicado para el torneo</p>
-      <p>Se revelará el ${esc(fmtFecha(r.fecha))}. Hasta entonces nadie más puede verlo.</p>
+  modal('Equipo publicado', `<div class="where"><p class="big">${r.tarde ? 'Publicado con retraso' : 'Publicado para el torneo'}</p>
+      <p>${r.tarde ? 'Ya se puede ver en la web, marcado como Tarde. Ya no se puede cambiar.' : `Se revelará el ${esc(fmtFecha(r.fecha))}. Hasta entonces nadie más puede verlo.`}</p>
       <p>${saved.ok ? 'export.txt está en tu carpeta Descargas: pégalo en Showdown con Import/Export.' : esc(saved.msg || 'No se pudo guardar export.txt: copia el texto de abajo.')}</p></div>
     ${linkPart}${imgPart}
     <p><button data-act="copy">Copiar texto</button></p>
