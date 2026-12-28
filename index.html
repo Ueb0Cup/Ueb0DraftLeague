@@ -203,6 +203,7 @@ async function showTeam(data) {
         ${data.e && data.e.irr ? '<p class="aviso irr">Irregular: el equipo es legal, pero tiene parámetros sin definir (marcados en amarillo con ⚠️) que un administrador revisará.</p>' : ''}</div>
       <div class="acts">
         <button class="pri" id="copyText">Copiar para Showdown</button>
+        <button id="dlText">Descargar export.txt</button>
         <button id="copyLink">Copiar enlace</button>
         <button id="raw">Ver como texto</button>
       </div>
@@ -213,6 +214,14 @@ async function showTeam(data) {
     <p class="foot">Ueb0 Draft League. Lo marcado en amarillo no está definido en el equipo: Showdown lo completará así al importarlo. Renders de Pokémon HOME.</p>`;
   const say = t => { $('#msg').textContent = t; };
   $('#copyText').onclick = () => navigator.clipboard.writeText(data.p.trim() + '\n').then(() => say('Texto copiado: pégalo en Showdown con Import/Export.'), () => say('No se pudo copiar.'));
+  $('#dlText').onclick = () => {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([data.p.trim().replace(/\n/g, '\r\n') + '\r\n'], {type: 'text/plain'}));
+    a.download = 'export.txt';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    say('export.txt descargado: pégalo en Showdown con Import/Export.');
+  };
   $('#copyLink').onclick = () => navigator.clipboard.writeText(location.href).then(() => say('Enlace copiado.'), () => say('No se pudo copiar.'));
   $('#raw').onclick = () => { const on = document.body.classList.toggle('show-raw'); $('#raw').textContent = on ? 'Ver el equipo' : 'Ver como texto'; };
 }

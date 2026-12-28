@@ -123,6 +123,7 @@ main{display:grid;grid-template-columns:300px minmax(0,1fr);gap:20px;align-items
 #plazo{margin:8px 0 0;font-weight:700;color:var(--ink)}
 #plazo a{color:var(--blue)}
 #plazo .editban{color:var(--amber)}
+.lockban{margin:0 0 14px;padding:10px 14px;border:1px solid var(--rule);border-radius:8px;background:var(--field);font-weight:600}
 #plazo button{min-height:36px;margin-left:8px}
 .acct{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .acct .who{display:flex;align-items:center;gap:8px;font-weight:700}
@@ -332,6 +333,8 @@ const newSet = () => ({id: rid(), nick: '', species: '', gender: '', shiny: fals
 let store = {mode: 'udl', gen: {sets: [], sel: 0}, udl: {player: '', teams: {}}};
 // Administrador corrigiendo el equipo de alguien: {jugador, prevMode, stash (la lista general guardada)}
 let EDIT = null;
+// Equipo entregado y bloqueado (solo se ve): se rehace si cambia la entrega
+let LOCK = null;
 let state = {sets: [], sel: 0};
 const isUDL = () => store.mode === 'udl';
 const curPlayer = () => isUDL() ? playerOf(store.udl.player) : null;
@@ -359,6 +362,7 @@ function fixTeam(list, player) {
 function activate() {
   if (isUDL()) {
     const p = curPlayer();
+    if (p && locked()) { state = lockedState(p); return; }
     if (p && !store.udl.teams[p.name]) store.udl.teams[p.name] = {sets: p.entries.map(templateSet), sel: 0};
     state = p ? store.udl.teams[p.name] : {sets: [], sel: 0};
   } else state = store.gen;
@@ -769,9 +773,10 @@ function renderList() {
   $('ltitle').textContent = isUDL() ? curPlayer().name : EDIT ? `Equipo de ${EDIT.jugador}` : simPlayer() ? `Como ${simPlayer().name}` : 'Tu lista';
   $('count').textContent = state.sets.length === 1 ? '1 Pokémon' : `${state.sets.length} Pokémon`;
   foot.innerHTML = isUDL()
-    ? (online() ? pubLineHTML() + '<button data-act="reset">Reiniciar</button>' : '<button data-act="change">Cambiar de participante</button><button data-act="reset">Reiniciar</button>')
+    ? (online() ? pubLineHTML() + (locked() ? '' : (NET.me && NET.me.entrega && NET.me.entrega.estado === 'no_valido' ? '<button data-act="loadrej">Cargar mi equipo rechazado</button>' : '') + '<button data-act="reset">Reiniciar</button>') : '<button data-act="change">Cambiar de participante</button><button data-act="reset">Reiniciar</button>')
     : EDIT ? `${pubLineHTML()}<button data-act="add">Añadir Pokémon</button><button data-act="clear">Vaciar</button>`
     : `<label class="sim">Validar como<select id="sim"><option value="">Nadie (lista libre)</option>${UDL.players.map(p => `<option value="${esc(p.name)}" ${store.gen.sim === p.name ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label><button data-act="add">Añadir Pokémon</button><button data-act="clear">Vaciar</button>`;
+  const lk = locked();
   list.innerHTML = state.sets.map((s, i) => {
     const issues = V.per[i] || [];
     const e = issues.filter(x => x.sev === 'e').length;
@@ -781,7 +786,7 @@ function renderList() {
     const name = s.nick.trim() ? `${s.nick.trim()} (${sp ? sp.n : s.species || '?'})` : (sp ? sp.n : s.species || 'Sin elegir');
     return `<li class="${i === state.sel ? 'sel' : ''}" data-i="${i}">
       <button class="pick" data-act="pick" aria-current="${i === state.sel}"><span class="n">${i + 1}</span><span class="nm">${s.shiny ? '<span class="sh" title="Shiny">✦</span> ' : ''}${esc(name)}</span><span class="it">${esc(s.item || 'Sin objeto')}</span>${st}</button>
-      <div class="ctl"><button data-act="up" aria-label="Subir" ${i ? '' : 'disabled'}>↑</button><button data-act="down" aria-label="Bajar" ${i < state.sets.length - 1 ? '' : 'disabled'}>↓</button></div>
+      <div class="ctl"><button data-act="up" aria-label="Subir" ${i && !lk ? '' : 'disabled'}>↑</button><button data-act="down" aria-label="Bajar" ${i < state.sets.length - 1 && !lk ? '' : 'disabled'}>↓</button></div>
     </li>`;
   }).join('');
 }
@@ -792,10 +797,17 @@ function renderStamp() {
   if (V.errors) { st.className = 'stamp bad'; st.innerHTML = `${V.errors} ${V.errors === 1 ? 'error' : 'errores'}<small>Pulsa para verlos</small>`; return; }
   if (V.warnings) { st.className = 'stamp warn'; st.innerHTML = `${V.warnings} ${V.warnings === 1 ? 'aviso' : 'avisos'}<small>Pulsa para verlos</small>`; return; }
   st.className = 'stamp';
-  st.innerHTML = `Lista válida<small>${canPublish() ? 'Lista para publicar' : 'Lista para exportar'}</small>`;
+  st.innerHTML = `Lista válida<small>${locked() ? 'Equipo entregado' : canPublish() ? 'Lista para publicar' : 'Lista para exportar'}</small>`;
 }
 
 function renderEditor() {
+  renderEditorForm();
+  if (!locked() || !state.sets[state.sel]) return;
+  const ed = $('editor');
+  ed.querySelectorAll('input, select, textarea, button').forEach(x => { x.disabled = true; });
+  ed.insertAdjacentHTML('afterbegin', '<p class="lockban">Tu equipo ya está entregado y el plazo ha terminado: aquí solo puedes verlo. Para copiarlo o descargarlo, pulsa «Ver en tarjeta».</p>');
+}
+function renderEditorForm() {
   const ed = $('editor');
   const set = state.sets[state.sel];
   if (isUDL() && online() && !NET.me) {
@@ -1499,7 +1511,29 @@ const editing = () => online() && !!EDIT && !!(NET.me && NET.me.admin);
 // Pasado el plazo solo puede publicar (una vez, sin avisos) quien no entregó o tiene el equipo rechazado
 const isLate = () => !!(NET.est && NET.est.revelado);
 const lateOpen = () => !!(NET.me && (!NET.me.entrega || NET.me.entrega.estado === 'no_valido'));
-const canPublish = () => editing() || (online() && isUDL() && !!(NET.me && NET.me.jugador) && !!NET.est && (!isLate() || lateOpen()));
+const canPublish = () => !locked() && (editing() || (online() && isUDL() && !!(NET.me && NET.me.jugador) && !!NET.est && (!isLate() || lateOpen())));
+// Con el plazo cerrado y un equipo válido entregado (Legal, Corregido, Tarde o Irregular), el builder solo lo enseña
+function locked() {
+  return isUDL() && online() && !editing() && !!(NET.me && NET.me.jugador) && isLate() && !!NET.me.entrega && NET.me.entrega.estado !== 'no_valido';
+}
+// Los Pokémon de la entrega, tal cual, colocados en los huecos del draft (no toca la lista guardada)
+function lockedState(p) {
+  const e = NET.me.entrega, key = p.name + '|' + e.cuando + '|' + e.texto;
+  if (LOCK && LOCK.key === key) return LOCK.state;
+  const keep = state;
+  state = {sets: p.entries.map(templateSet), sel: 0};
+  const {done} = placeIntoDraft(parseImport(e.texto || ''));
+  if (done.size) state.sets = state.sets.filter(t => done.has(t.r));
+  const st = state;
+  state = keep;
+  LOCK = {key, state: st};
+  return st;
+}
+function goCard() {
+  const rel = '#e/' + encodeURIComponent(NET.me.jugador);
+  if (SERVER || location.protocol === 'file:' || window.claude) window.open(WEB + rel, '_blank', 'noopener');
+  else location.href = '../' + rel;
+}
 const fmtFecha = iso => new Date(iso).toLocaleString('es-ES', {timeZone: 'Europe/Madrid', day: 'numeric', month: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit'}).replace(',', ' a las');
 async function netInit() {
   if (SERVER || location.protocol === 'file:' || window.claude) return;
@@ -1583,7 +1617,8 @@ async function netLogout() {
 }
 function renderNet() {
   const acct = $('acct'), plazo = $('plazo');
-  $('btnExport').textContent = editing() ? `Guardar equipo de ${EDIT.jugador}` : canPublish() ? 'Publicar equipo' : 'Exportar export.txt';
+  $('btnExport').textContent = locked() ? 'Ver en tarjeta' : editing() ? `Guardar equipo de ${EDIT.jugador}` : canPublish() ? 'Publicar equipo' : 'Exportar export.txt';
+  $('btnImport').disabled = locked();
   if (!NET.on) { acct.hidden = true; plazo.hidden = true; return; }
   acct.hidden = false;
   if (NET.err) {
@@ -1753,8 +1788,8 @@ async function publishNow(sombra = false) {
 }
 
 /* ---------- Eventos ---------- */
-$('btnImport').addEventListener('click', openImport);
-$('btnExport').addEventListener('click', () => canPublish() ? doPublish() : doExport(false));
+$('btnImport').addEventListener('click', () => { if (!locked()) openImport(); });
+$('btnExport').addEventListener('click', () => locked() ? goCard() : canPublish() ? doPublish() : doExport(false));
 $('stamp').addEventListener('click', showIssues);
 function renderAll() { activate(); V = validateAll(); renderTop(); renderList(); renderStamp(); renderEditor(); }
 $('rfoot').addEventListener('change', e => {
@@ -1768,7 +1803,18 @@ $('rfoot').addEventListener('click', e => {
   const b = e.target.closest('button');
   if (!b) return;
   const a = b.dataset.act;
+  if (locked()) return;
   if (a === 'add') return addSet();
+  if (a === 'loadrej') {
+    const p = curPlayer(), e = NET.me && NET.me.entrega;
+    if (!p || !e || !e.texto) return;
+    const before = snapshot();
+    state.sets = p.entries.map(templateSet); state.sel = 0;
+    const {done, left} = placeIntoDraft(parseImport(e.texto));
+    V = validateAll(); renderList(); renderStamp(); renderEditor(); save();
+    toast(`Equipo rechazado cargado (${done.size} Pokémon)${left.length ? `. Sin hueco en tu draft: ${left.length}` : ''}`, () => restore(before));
+    return;
+  }
   if (a === 'clear') {
     if (!state.sets.length) return;
     const before = snapshot();
@@ -1816,6 +1862,7 @@ $('list').addEventListener('click', e => {
   const i = +b.closest('li').dataset.i;
   const a = b.dataset.act;
   if (a === 'pick') { select(i); return; }
+  if (locked()) return;
   const j = a === 'up' ? i - 1 : i + 1;
   if (j < 0 || j >= state.sets.length) return;
   [state.sets[i], state.sets[j]] = [state.sets[j], state.sets[i]];
