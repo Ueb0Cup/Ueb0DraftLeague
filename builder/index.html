@@ -1640,7 +1640,7 @@ function renderNet() {
   if (NET.est) plazo.innerHTML = NET.est.revelado
     ? (NET.me && NET.me.jugador && lateOpen()
       ? (NET.me.entrega && NET.me.entrega.estado !== 'no_valido'
-        ? `El plazo terminó el ${esc(fmtFecha(NET.est.fecha))}. Un administrador añadió tu equipo en tu nombre (<b>No verificado</b>). Si lo publicas tal cual, quedará verificado con su hora de entrega; si lo cambias, saldrá como <b>Tardío</b> y no podrá tener avisos. Una vez publicado, ya no podrás cambiarlo. <a href="../">Ver los equipos</a>`
+        ? `El plazo terminó el ${esc(fmtFecha(NET.est.fecha))}. Un administrador añadió tu equipo en tu nombre (<b>No verificado</b>). Si no tiene avisos y lo publicas tal cual, quedará verificado con su hora de entrega; si lo cambias (también para corregir avisos), saldrá como <b>Tardío</b>. Una vez publicado, ya no podrás cambiarlo. <a href="../">Ver los equipos</a>`
         : `El plazo terminó el ${esc(fmtFecha(NET.est.fecha))}. ${NET.me.entrega ? 'Tu equipo fue rechazado' : 'No entregaste a tiempo'}: aún puedes publicarlo, pero saldrá como <b>Tardío</b>, no puede tener avisos y, una vez publicado, ya no podrás cambiarlo. <a href="../">Ver los equipos</a>`)
       : `Los equipos ya se han revelado. <a href="../">Ver los equipos</a>`)
     : `Plazo para publicar: hasta el ${esc(fmtFecha(NET.est.fecha))}. <a href="../">Ver quién ha entregado</a>`;
@@ -1685,6 +1685,27 @@ async function statusPreview() {
   lastStatus = r ? {...r, url: URL.createObjectURL(r.blob)} : null;
   return lastStatus ? `<img class="preview" src="${lastStatus.url}" alt="Estado del equipo"><p><button data-act="copyimg">Copiar imagen</button></p>` : '';
 }
+// Rellena solo lo que sale como aviso con lo que pondría Showdown: sexo sorteado (y fijado),
+// la primera habilidad y naturaleza Serious. Una megapiedra de otro Pokémon no tiene valor por defecto.
+function autoFillWarnings() {
+  const before = snapshot();
+  V = validateAll();
+  let n = 0;
+  state.sets.forEach((s, i) => {
+    const sp = speciesOf(s);
+    if (!sp) return;
+    for (const is of V.per[i] || []) {
+      if (is.sev !== 'w') continue;
+      if (is.f === 'gender' && !s.gender) { s.gender = randomGender(sp); n++; }
+      else if (is.f === 'ability' && !s.ability.trim()) { s.ability = sp.a[0]; n++; }
+      else if (is.f === 'nature' && !s.nature) { s.nature = 'Serious'; n++; }
+    }
+  });
+  V = validateAll(); renderList(); renderStamp(); renderEditor(); save();
+  if (V.warnings) {
+    modal('Quedan avisos', `<p>${n ? `He completado ${n} ${n === 1 ? 'campo' : 'campos'}, pero` : 'No he podido completar nada:'} ${V.warnings === 1 ? 'queda 1 aviso que no tiene' : `quedan ${V.warnings} avisos que no tienen`} valor por defecto. Corrígelo a mano: pulsa Ir para ir al campo.</p>${issuesListHTML(false)}`, [{label: 'Cerrar', pri: true}]);
+  } else toast(`Autocompletado: ${n} ${n === 1 ? 'campo' : 'campos'}. Ya no quedan avisos: pulsa Publicar equipo.`, () => { restore(before); });
+}
 // sombra: «Shadow Edit» del administrador, se guarda sin la marca de corregido
 async function doPublish(sombra = false) {
   if (!state.sets.length) return;
@@ -1716,7 +1737,7 @@ async function doPublish(sombra = false) {
     return;
   }
   if (isLate()) {
-    if (confirming(exportText(state.sets))) {
+    if (!V.warnings && confirming(exportText(state.sets))) {
       modal('¿Confirmar tu equipo?', `${img}
         <p>Es el mismo equipo que añadió un administrador en tu nombre. Al publicarlo dejará de salir como <b>No verificado</b> y conservará su hora de entrega.</p>
         <p><b>Una vez publicado, ya no podrás cambiarlo.</b></p>`, [
@@ -1726,7 +1747,11 @@ async function doPublish(sombra = false) {
       return;
     }
     if (V.warnings) {
-      modal('Fuera de plazo no se admiten avisos', `<p>El plazo terminó el ${esc(fmtFecha(NET.est.fecha))}. Con retraso solo se puede publicar un equipo completo, sin avisos. Corrígelos: pulsa Ir para ir al campo.</p>${img}${issuesListHTML(false)}`, [{label: 'Cerrar', pri: true}]);
+      modal('Fuera de plazo no se admiten avisos', `<p>El plazo terminó el ${esc(fmtFecha(NET.est.fecha))}. Con retraso solo se puede publicar un equipo completo, sin avisos.</p>
+        <p><b>Solucionar manualmente:</b> corriges tú cada aviso (pulsa Ir para ir al campo). <b>Autocompletar:</b> rellena lo que falta con lo que pondría Showdown (naturaleza Serious, la primera habilidad) y sortea el sexo, dejándolo fijado. Solo toca lo que sale como aviso.</p>${img}${issuesListHTML(false)}`, [
+        {label: 'Solucionar manualmente'},
+        {label: 'Autocompletar', pri: true, run: () => { setTimeout(autoFillWarnings); }},
+      ]);
       return;
     }
     modal('¿Publicar con retraso?', `${img}
