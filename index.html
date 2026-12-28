@@ -169,9 +169,8 @@ function setHTML(s, idx, allMarks) {
   if (s.item) {
     const it = itemOf(s.item);
     const iname = it ? it[0] : s.item;
-    const bases = D.st[iname];
-    const wrong = bases && !bases.some(b => toID(b) === toID(name));
-    h += ` @ <span class="${wrong ? 'auto' : it && it[1][2] ? 'type-' + it[1][2] : ''}">${esc(iname)}</span>${wrong ? ' ' + CAUTION : ''}${ban('item')}`;
+    // La megapiedra de otro Pokémon es legal (no hace nada): se enseña como cualquier objeto
+    h += ` @ <span class="${it && it[1][2] ? 'type-' + it[1][2] : ''}">${esc(iname)}</span>${ban('item')}`;
     if (it) icon = `<img class="img-item${it[1][1] ? ' pixel' : ''}" src="img/i/${it[1][0]}" alt="">`;
   }
   h += '\n';

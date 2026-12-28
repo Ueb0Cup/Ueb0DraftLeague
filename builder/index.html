@@ -484,11 +484,8 @@ function validateSet(set, entry, who) {
   }
   if (set.item.trim()) {
     const iid = toID(set.item);
+    // Llevar la megapiedra de otro Pokémon es legal (no hace nada, como no llevar objeto): no se avisa
     if (ITEM.has(iid)) {
-      const uses = STONE.get(iid);
-      if (uses && sp && !uses.some(u => toID(u.base) === toID(sp.n))) {
-        add('item', 'w', `${ITEM.get(iid)} es la megapiedra de ${[...new Set(uses.map(u => u.base))].join(' / ')}: ${sp.n} no megaevoluciona con ella.`);
-      }
     } else if (D.stoneOutOfPool[OI.get(iid)]) add('item', 'e', `${OI.get(iid)} es la megapiedra de ${D.stoneOutOfPool[OI.get(iid)].join(' / ')}, que no está en la pool (Reg. M-A).`);
     else if (OI.has(iid)) add('item', 'e', `${OI.get(iid)} no está permitido en la Reg. M-B.`, suggest(set.item, D.items));
     else add('item', 'e', `No reconozco el objeto «${set.item}».`, suggest(set.item, D.items));
@@ -1686,7 +1683,7 @@ async function statusPreview() {
   return lastStatus ? `<img class="preview" src="${lastStatus.url}" alt="Estado del equipo"><p><button data-act="copyimg">Copiar imagen</button></p>` : '';
 }
 // Rellena solo lo que sale como aviso con lo que pondría Showdown: sexo sorteado (y fijado),
-// la primera habilidad y naturaleza Serious. Una megapiedra de otro Pokémon no tiene valor por defecto.
+// la primera habilidad y naturaleza Serious.
 function autoFillWarnings() {
   const before = snapshot();
   V = validateAll();
