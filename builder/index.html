@@ -1684,7 +1684,7 @@ async function statusPreview() {
 }
 // Rellena solo lo que sale como aviso con lo que pondría Showdown: sexo sorteado (y fijado),
 // la primera habilidad y naturaleza Serious.
-function autoFillWarnings() {
+function autoFillWarnings(publish = false) {
   const before = snapshot();
   V = validateAll();
   let n = 0;
@@ -1701,7 +1701,8 @@ function autoFillWarnings() {
   V = validateAll(); renderList(); renderStamp(); renderEditor(); save();
   if (V.warnings) {
     modal('Quedan avisos', `<p>${n ? `He completado ${n} ${n === 1 ? 'campo' : 'campos'}, pero` : 'No he podido completar nada:'} ${V.warnings === 1 ? 'queda 1 aviso que no tiene' : `quedan ${V.warnings} avisos que no tienen`} valor por defecto. Corrígelo a mano: pulsa Ir para ir al campo.</p>${issuesListHTML(false)}`, [{label: 'Cerrar', pri: true}]);
-  } else toast(`Autocompletado: ${n} ${n === 1 ? 'campo' : 'campos'}. Ya no quedan avisos: pulsa Publicar equipo.`, () => { restore(before); });
+  } else if (publish && !V.errors) publishNow();
+  else toast(`Autocompletado: ${n} ${n === 1 ? 'campo' : 'campos'}. Ya no quedan avisos: pulsa Publicar equipo.`, () => { restore(before); });
 }
 // sombra: «Shadow Edit» del administrador, se guarda sin la marca de corregido
 async function doPublish(sombra = false) {
@@ -1745,9 +1746,9 @@ async function doPublish(sombra = false) {
     }
     if (V.warnings) {
       modal('Fuera de plazo no se admiten avisos', `<p>El plazo terminó el ${esc(fmtFecha(NET.est.fecha))}. Con retraso solo se puede publicar un equipo completo, sin avisos.</p>
-        <p><b>Solucionar manualmente:</b> corriges tú cada aviso (pulsa Ir para ir al campo). <b>Autocompletar:</b> rellena lo que falta con lo que pondría Showdown (naturaleza Serious, la primera habilidad) y sortea el sexo, dejándolo fijado. Solo toca lo que sale como aviso.</p>${img}${issuesListHTML(false)}`, [
+        <p><b>Solucionar manualmente:</b> corriges tú cada aviso (pulsa Ir para ir al campo). <b>Autocompletar y publicar:</b> rellena lo que falta con lo que pondría Showdown (naturaleza Serious, la primera habilidad), sortea el sexo dejándolo fijado y publica el equipo enseguida, como <b>Tardío</b>. Solo toca lo que sale como aviso y, una vez publicado, ya no podrás cambiarlo.</p>${img}${issuesListHTML(false)}`, [
         {label: 'Solucionar manualmente'},
-        {label: 'Autocompletar', pri: true, run: () => { setTimeout(autoFillWarnings); }},
+        {label: 'Autocompletar y publicar', pri: true, run: () => { setTimeout(() => autoFillWarnings(true)); }},
       ]);
       return;
     }
