@@ -211,7 +211,7 @@ async function showTeam(data) {
     <div class="msg" id="msg" role="status"></div>
     <section class="team">${sets.map((x, i) => setHTML(x, i, data.m)).join('')}</section>
     <pre class="raw" id="rawText">${esc(data.p.trim())}</pre>
-    <p class="foot">Ueb0 Draft League. Lo marcado en amarillo no está definido en el equipo: Showdown lo completará así al importarlo. Renders de Pokémon HOME.</p>`;
+    <p class="foot">Ueb0 Draft League. Renders de Pokémon HOME.</p>`;
   const say = t => { $('#msg').textContent = t; };
   $('#copyText').onclick = () => navigator.clipboard.writeText(data.p.trim() + '\n').then(() => say('Texto copiado: pégalo en Showdown con Import/Export.'), () => say('No se pudo copiar.'));
   $('#dlText').onclick = () => {
