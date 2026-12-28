@@ -1,0 +1,63 @@
+{
+ "_ayuda": "Foto y fondo de cada entrenador para su tarjeta. zoom (1 o más), x e y (de -1 a 1) encuadran la foto en el círculo; oscurecer (0 a 1) oscurece el fondo. Las imágenes van en img/entrenadores/.",
+ "aro": "#ffffff",
+ "opacidad_circulos": 0.85,
+ "entrenadores": {
+  "Herrero": {
+   "foto": "img/entrenadores/herrero-foto.webp",
+   "fondo": "img/entrenadores/herrero-fondo.webp",
+   "zoom": 1.0,
+   "x": 0.0,
+   "y": 0.273,
+   "oscurecer": 0.15
+  },
+  "Maginet": {
+   "foto": "img/entrenadores/maginet-foto.webp",
+   "fondo": "img/entrenadores/maginet-fondo.webp",
+   "zoom": 1.976,
+   "x": -0.174,
+   "y": 0.868,
+   "oscurecer": 0.15
+  },
+  "Nator": {
+   "foto": "img/entrenadores/nator-foto.webp",
+   "fondo": "img/entrenadores/nator-fondo.webp",
+   "zoom": 1.0,
+   "x": 0.0,
+   "y": -0.077,
+   "oscurecer": 0.15
+  },
+  "Sandre": {
+   "foto": "img/entrenadores/sandre-foto.webp",
+   "fondo": "img/entrenadores/sandre-fondo.webp",
+   "zoom": 1.114,
+   "x": -0.044,
+   "y": 0.734,
+   "oscurecer": 0.15
+  },
+  "Seppy": {
+   "foto": "img/entrenadores/seppy-foto.webp",
+   "fondo": "img/entrenadores/seppy-fondo.webp",
+   "zoom": 1.0,
+   "x": 0.0,
+   "y": 1.0,
+   "oscurecer": 0.15
+  },
+  "Thyphux": {
+   "foto": "img/entrenadores/thyphux-foto.webp",
+   "fondo": "img/entrenadores/thyphux-fondo.webp",
+   "zoom": 1.16,
+   "x": -0.004,
+   "y": 0.092,
+   "oscurecer": 0.15
+  },
+  "Verdejo": {
+   "foto": "img/entrenadores/verdejo-foto.webp",
+   "fondo": "img/entrenadores/verdejo-fondo.webp",
+   "zoom": 1.0,
+   "x": 0.0,
+   "y": -0.045,
+   "oscurecer": 0.15
+  }
+ }
+}

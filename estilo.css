@@ -141,3 +141,4 @@ table.std tr.lead td:first-child { color: var(--amber); }
 .tipd { cursor: help; border-bottom: 1px dotted currentColor; }
 .dot.late { background: #ff8c1a; }
 .dot.sub { background: #8a3ffc; }
+.tcard > button img:not([src]) { visibility: hidden; }

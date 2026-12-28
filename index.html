@@ -62,6 +62,7 @@ body.show-raw .raw { display: block; }
 </div></header>
 <main id="app"></main>
 <dialog id="dlg" aria-labelledby="dlg-t"><div class="in"><h2 id="dlg-t"></h2><div id="dlg-b"></div></div><div class="acts"><button class="pri" id="dlg-x">Cerrar</button></div></dialog>
+<script src="tarjeta.js"></script>
 <script>
 (() => {
 'use strict';
@@ -204,6 +205,7 @@ async function showTeam(data) {
       <div class="acts">
         <button class="pri" id="copyText">Copiar para Showdown</button>
         <button id="dlText">Descargar export.txt</button>
+        ${data.j ? '<button id="dlCard">Descargar tarjeta</button>' : ''}
         <button id="copyLink">Copiar enlace</button>
         <button id="raw">Ver como texto</button>
       </div>
@@ -222,6 +224,7 @@ async function showTeam(data) {
     setTimeout(() => URL.revokeObjectURL(a.href), 5000);
     say('export.txt descargado: pégalo en Showdown con Import/Export.');
   };
+  if (data.j) $('#dlCard').onclick = () => { say('Generando la tarjeta…'); descargarTarjeta(data.j, sets, say); };
   $('#copyLink').onclick = () => navigator.clipboard.writeText(location.href).then(() => say('Enlace copiado.'), () => say('No se pudo copiar.'));
   $('#raw').onclick = () => { const on = document.body.classList.toggle('show-raw'); $('#raw').textContent = on ? 'Ver el equipo' : 'Ver como texto'; };
 }
@@ -296,7 +299,7 @@ async function showHome() {
       <div id="adm"></div>
       <section class="cards" aria-label="Entrenadores">${p.map(j => `
         <div class="tcard" data-n="${esc(j.nombre)}">
-          <button aria-label="Equipo de ${esc(j.nombre)}"><img src="img/tarjetas/${toID(j.nombre)}-880.webp" srcset="img/tarjetas/${toID(j.nombre)}-880.webp 880w, img/tarjetas/${toID(j.nombre)}.webp 1760w" sizes="(max-width: 860px) 100vw, 600px" alt="Tarjeta de ${esc(j.nombre)}" width="880" height="440"></button>
+          <button aria-label="Equipo de ${esc(j.nombre)}"><img data-fijo="img/tarjetas/${toID(j.nombre)}" alt="Tarjeta de ${esc(j.nombre)}" width="880" height="440"></button>
           <div class="cap"></div>
         </div>`).join('')}
       </section>
@@ -362,8 +365,53 @@ function renderCaps() {
     }
     c.querySelector('.cap').innerHTML = h;
   });
+  pintarTarjetas();
   $('#adm').innerHTML = ME && ME.admin ? '<div class="admbar"><b>Modo administrador.</b> Puedes editar, subir o borrar equipos y desvincular cuentas. La fecha de revelación se cambia en ajustes.json, desde GitHub.</div>' : '';
 }
+/* ---------- Tarjetas generadas con el equipo entregado (o el draft) ---------- */
+let tarjVez = 0;
+function tarjetaFija(im) {
+  if (im.dataset.lista || im.getAttribute('src')) return;
+  const f = im.dataset.fijo;
+  im.srcset = `${f}-880.webp 880w, ${f}.webp 1760w`;
+  im.sizes = '(max-width: 860px) 100vw, 600px';
+  im.src = `${f}-880.webp`;
+}
+const setsTarjeta = n => { const j = jug(n); return revelado() && j && j.texto ? parse(j.texto) : null; };
+function pintarTarjetas() {
+  const vez = ++tarjVez;
+  document.querySelectorAll('.tcard').forEach(async card => {
+    const n = card.dataset.n, j = jug(n), im = card.querySelector('button img');
+    const sets = setsTarjeta(n);
+    const clave = sets ? 'e:' + j.texto : 'd';
+    if (card.dataset.tk === clave) return;
+    const reserva = setTimeout(() => tarjetaFija(im), 3500);
+    try {
+      const cv = await Tarjeta.dibujar(document.createElement('canvas'), n, sets);
+      const blob = await new Promise(ok => cv.toBlob(ok, 'image/jpeg', 0.92));
+      if (vez !== tarjVez || !card.isConnected || !blob) return;
+      if (im.dataset.lista) URL.revokeObjectURL(im.src);
+      im.removeAttribute('srcset'); im.removeAttribute('sizes');
+      im.src = URL.createObjectURL(blob);
+      im.dataset.lista = '1';
+      card.dataset.tk = clave;
+    } catch (e) { tarjetaFija(im); }
+    finally { clearTimeout(reserva); }
+  });
+}
+async function descargarTarjeta(n, sets, say) {
+  try {
+    const cv = await Tarjeta.dibujar(document.createElement('canvas'), n, sets);
+    const blob = await new Promise(ok => cv.toBlob(ok, 'image/png'));
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `Tarjeta ${n}.png`;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    say('Tarjeta descargada.');
+  } catch (e) { say('No se ha podido generar la tarjeta.'); }
+}
+
 async function onCard(e) {
   const card = e.target.closest('.tcard');
   if (!card) return;
@@ -416,7 +464,7 @@ async function showTrainer(n) {
   const j = jug(n);
   if (!j) { $('#app').innerHTML = `<div class="page"><h1>No se puede cargar</h1><p>${apiURL() ? 'No se puede conectar con el servidor de la liga. Recarga la página dentro de un momento.' : 'El servidor de la liga aún no está configurado.'}</p>${back}</div>`; return; }
   if (!j.texto) { $('#app').innerHTML = `<div class="page"><h1>${esc(n)} no subió equipo</h1><p>Este entrenador no publicó su equipo antes de la hora de revelación.</p>${back}</div>`; return; }
-  await showTeam({t: n, s: 'Ueb0 Draft League, temporada 2', e: estadoEquipo(j), p: j.texto, m: j.marcas || [], nv: j.verificado === false});
+  await showTeam({t: n, s: 'Ueb0 Draft League, temporada 2', e: estadoEquipo(j), p: j.texto, m: j.marcas || [], nv: j.verificado === false, j: n});
 }
 
 async function route() {
