@@ -140,3 +140,4 @@ table.std tr.lead td:first-child { color: var(--amber); }
 .dot.inl { display: inline-block; vertical-align: middle; margin-left: 6px; cursor: help; }
 .tipd { cursor: help; border-bottom: 1px dotted currentColor; }
 .dot.late { background: #ff8c1a; }
+.dot.sub { background: #8a3ffc; }

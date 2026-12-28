@@ -1512,7 +1512,7 @@ const editing = () => online() && !!EDIT && !!(NET.me && NET.me.admin);
 const isLate = () => !!(NET.est && NET.est.revelado);
 const lateOpen = () => !!(NET.me && (!NET.me.entrega || NET.me.entrega.estado === 'no_valido'));
 const canPublish = () => !locked() && (editing() || (online() && isUDL() && !!(NET.me && NET.me.jugador) && !!NET.est && (!isLate() || lateOpen())));
-// Con el plazo cerrado y un equipo válido entregado (Legal, Corregido, Tarde o Irregular), el builder solo lo enseña
+// Con el plazo cerrado y un equipo válido entregado (Legal, Corregido, Irregular, Tardío o Subsanado), el builder solo lo enseña
 function locked() {
   return isUDL() && online() && !editing() && !!(NET.me && NET.me.jugador) && isLate() && !!NET.me.entrega && NET.me.entrega.estado !== 'no_valido';
 }
@@ -1635,7 +1635,7 @@ function renderNet() {
   if (editing()) { plazo.hidden = false; plazo.innerHTML = `<span class="editban">Modo administrador: estás editando el equipo de ${esc(EDIT.jugador)}.</span> <button data-act="shadow" title="Guarda el equipo sin la marca de «corregido por un administrador»">Shadow Edit</button> <button data-act="exitedit">Salir de la edición</button>`; return; }
   if (NET.est) plazo.innerHTML = NET.est.revelado
     ? (NET.me && NET.me.jugador && lateOpen()
-      ? `El plazo terminó el ${esc(fmtFecha(NET.est.fecha))}. ${NET.me.entrega ? 'Tu equipo fue rechazado' : 'No entregaste a tiempo'}: aún puedes publicarlo, pero saldrá como <b>Tarde</b>, no puede tener avisos y, una vez publicado, ya no podrás cambiarlo. <a href="../">Ver los equipos</a>`
+      ? `El plazo terminó el ${esc(fmtFecha(NET.est.fecha))}. ${NET.me.entrega ? 'Tu equipo fue rechazado' : 'No entregaste a tiempo'}: aún puedes publicarlo, pero saldrá como <b>Tardío</b>, no puede tener avisos y, una vez publicado, ya no podrás cambiarlo. <a href="../">Ver los equipos</a>`
       : `Los equipos ya se han revelado. <a href="../">Ver los equipos</a>`)
     : `Plazo para publicar: hasta el ${esc(fmtFecha(NET.est.fecha))}. <a href="../">Ver quién ha entregado</a>`;
 }
@@ -1687,7 +1687,9 @@ async function doPublish(sombra = false) {
     const name = EDIT.jugador;
     const row = NET.est && NET.est.jugadores.find(j => j.nombre === name);
     const verified = !!(row && row.entregado && row.verificado !== false);
-    const marca = sombra
+    const marca = row && row.tarde
+      ? (sombra ? '<b>Shadow Edit:</b> no saldrá como subsanado; seguirá como <b>Tardío</b>.' : 'Saldrá como <b>Subsanado</b>: se entregó tarde y lo ha modificado un administrador.')
+      : sombra
       ? (verified ? '<b>Shadow Edit:</b> no saldrá como corregido; parecerá que lo ha actualizado el propio entrenador.'
         : '<b>Shadow Edit:</b> no saldrá como corregido, pero seguirá como <b>No verificado</b> porque el entrenador no lo publicó él mismo.')
       : verified ? 'Saldrá como corregido por un administrador.' : 'Saldrá como <b>No verificado</b>: no lo ha publicado el propio entrenador.';
@@ -1712,7 +1714,7 @@ async function doPublish(sombra = false) {
       return;
     }
     modal('¿Publicar con retraso?', `${img}
-      <p>El plazo terminó el <b>${esc(fmtFecha(NET.est.fecha))}</b>. Tu equipo se verá enseguida en la web y saldrá como <b>Tarde</b>.</p>
+      <p>El plazo terminó el <b>${esc(fmtFecha(NET.est.fecha))}</b>. Tu equipo se verá enseguida en la web y saldrá como <b>Tardío</b>.</p>
       <p><b>Una vez publicado, ya no podrás cambiarlo.</b></p>`, [
       {label: 'No'},
       {label: 'Sí, publicar', pri: true, run: () => { setTimeout(publishNow); }},
@@ -1780,7 +1782,7 @@ async function publishNow(sombra = false) {
   const saved = await saveFile('export.txt', text);
   const {linkPart, imgPart} = await linkAndImage(text, p);
   modal('Equipo publicado', `<div class="where"><p class="big">${r.tarde ? 'Publicado con retraso' : 'Publicado para el torneo'}</p>
-      <p>${r.tarde ? 'Ya se puede ver en la web, marcado como Tarde. Ya no se puede cambiar.' : `Se revelará el ${esc(fmtFecha(r.fecha))}. Hasta entonces nadie más puede verlo.`}</p>
+      <p>${r.tarde ? 'Ya se puede ver en la web, marcado como Tardío. Ya no se puede cambiar.' : `Se revelará el ${esc(fmtFecha(r.fecha))}. Hasta entonces nadie más puede verlo.`}</p>
       <p>${saved.ok ? 'export.txt está en tu carpeta Descargas: pégalo en Showdown con Import/Export.' : esc(saved.msg || 'No se pudo guardar export.txt: copia el texto de abajo.')}</p></div>
     ${linkPart}${imgPart}
     <p><button data-act="copy">Copiar texto</button></p>

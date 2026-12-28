@@ -140,7 +140,8 @@ const NOVER = 'No verificado: este equipo lo ha añadido un administrador en nom
 function estadoEquipo(j) {
   const fix = !!(j.editado && j.verificado !== false), irr = j.estado === 'aviso';
   if (j.estado === 'no_valido') return {dot: 'bad', txt: 'Rechazado', fix, tip: 'Rechazado: el equipo no es legal. Dentro del equipo, lo que no cumple las normas está marcado con 🚫.'};
-  if (j.tarde) return {dot: 'late', txt: 'Tarde', irr, fix, tip: 'Tarde: no se entregó una versión legal a tiempo, pero ahora es válido.'};
+  if (j.tarde && fix) return {dot: 'sub', txt: 'Subsanado', irr, fix, tip: 'Subsanado: no se entregó una versión legal a tiempo; ahora es válido, pero un administrador lo modificó después.'};
+  if (j.tarde) return {dot: 'late', txt: 'Tardío', irr, fix, tip: 'Tardío: no se entregó una versión legal a tiempo, pero ahora es válido.'};
   if (fix) return {dot: 'fix', txt: 'Corregido', irr, fix, tip: 'Corregido: entregado a tiempo y válido, pero un administrador lo modificó después.'};
   if (irr) return {dot: 'warn', txt: 'Irregular', irr, fix, tip: 'Irregular: el equipo es legal, pero tiene parámetros sin definir que un administrador revisará.'};
   return {dot: 'ok', txt: 'Legal', fix, tip: 'Legal: entregado a tiempo, válido y sin cambios.'};
@@ -387,7 +388,7 @@ async function onCard(e) {
   const mine = ME && ME.jugador === n;
   if (mine && j && !j.entregado) {
     if (!revelado()) aviso('Aún no has entregado tu equipo', `<p>Para entregarlo, hazlo desde el Builder: entra con Discord, completa tu draft y pulsa «Publicar equipo». Tienes hasta el ${esc(fmtFecha(f))}.</p><p><a class="btnlink" href="builder/">Ir al Builder</a></p>`, f);
-    else aviso('No entregaste tu equipo a tiempo', '<p>Aún puedes entregarlo desde el Builder, pero saldrá como <b>Tarde</b>, no puede tener avisos y, una vez publicado, ya no podrás cambiarlo.</p><p><a class="btnlink" href="builder/">Ir al Builder</a></p>');
+    else aviso('No entregaste tu equipo a tiempo', '<p>Aún puedes entregarlo desde el Builder, pero saldrá como <b>Tardío</b>, no puede tener avisos y, una vez publicado, ya no podrás cambiarlo.</p><p><a class="btnlink" href="builder/">Ir al Builder</a></p>');
     return;
   }
   if (!revelado()) {
@@ -398,7 +399,7 @@ async function onCard(e) {
   if (!EST) await loadEstado();
   const k = jug(n);
   if (!k) { aviso('No se puede cargar', '<p>No se puede conectar con el servidor de la liga. Inténtalo dentro de un momento.</p>'); return; }
-  if (!k.entregado) { aviso(`${n} no subió equipo`, '<p>Este entrenador no entregó su equipo a tiempo. Si lo entrega con retraso, saldrá aquí como Tarde.</p>'); return; }
+  if (!k.entregado) { aviso(`${n} no subió equipo`, '<p>Este entrenador no entregó su equipo a tiempo. Si lo entrega con retraso, saldrá aquí como Tardío.</p>'); return; }
   location.hash = 'e/' + encodeURIComponent(n);
 }
 
