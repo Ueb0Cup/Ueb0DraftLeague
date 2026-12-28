@@ -1648,7 +1648,7 @@ function renderNet() {
 function pubLineHTML() {
   if (editing()) {
     const row = NET.est && NET.est.jugadores.find(j => j.nombre === EDIT.jugador);
-    return `<p class="pub"><b>Editando como administrador.</b> ${row && row.entregado ? `Entregado el ${esc(fmtFecha(row.entregado))}${row.verificado === false ? ', no verificado' : row.editado ? ', ya corregido antes' : ''}.` : 'Sin equipo: lo que guardes saldrá como no verificado.'}</p>`;
+    return `<p class="pub"><b>Editando como administrador.</b> ${row && row.entregado ? `Entregado el ${esc(fmtFecha(row.entregado))}${row.verificado === false ? ', no verificado' : row.editado ? ', ya corregido antes' : ''}.` : 'Sin equipo: lo que guardes saldrá como no verificado (con Shadow Edit, como si lo hubiera publicado él).'}</p>`;
   }
   if (!NET.me || !NET.me.jugador) return '';
   const e = NET.me.entrega;
@@ -1698,7 +1698,7 @@ async function doPublish(sombra = false) {
       ? (sombra ? '<b>Shadow Edit:</b> no saldrá como subsanado; seguirá como <b>Tardío</b>.' : 'Saldrá como <b>Subsanado</b>: se entregó tarde y lo ha modificado un administrador.')
       : sombra
       ? (verified ? '<b>Shadow Edit:</b> no saldrá como corregido; parecerá que lo ha actualizado el propio entrenador.'
-        : '<b>Shadow Edit:</b> no saldrá como corregido, pero seguirá como <b>No verificado</b> porque el entrenador no lo publicó él mismo.')
+        : '<b>Shadow Edit:</b> no saldrá como corregido y dejará de salir como <b>No verificado</b>: parecerá que lo ha publicado el propio entrenador.')
       : verified ? 'Saldrá como corregido por un administrador.' : 'Saldrá como <b>No verificado</b>: no lo ha publicado el propio entrenador.';
     modal(sombra ? `Shadow Edit del equipo de ${name}` : `¿Guardar el equipo de ${name}?`, `${img}
       <p>${row && row.entregado ? `Sustituirá al equipo que tiene entregado ${esc(name)}.` : `${esc(name)} no tenía equipo: quedará entregado con este.`}
