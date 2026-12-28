@@ -1816,7 +1816,7 @@ async function publishNow(sombra = false) {
     if (relog) netRefresh();
     return;
   }
-  NET.me.entrega = {cuando: r.cuando, estado: V.warnings ? 'aviso' : 'valido', texto: text, tarde: !!r.tarde, verificado: true};
+  NET.me.entrega = {cuando: r.cuando, estado: r.estado || (V.warnings ? 'aviso' : 'valido'), texto: text, tarde: !!r.tarde, verificado: true};
   renderAll();
   const saved = await saveFile('export.txt', text);
   const {linkPart, imgPart} = await linkAndImage(text, p);
