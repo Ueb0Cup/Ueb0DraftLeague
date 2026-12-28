@@ -142,7 +142,7 @@ function estadoEquipo(j) {
   if (j.estado === 'no_valido') return {dot: 'bad', txt: 'Rechazado', fix, tip: 'Rechazado: el equipo no es legal. Dentro del equipo, lo que no cumple las normas está marcado con 🚫.'};
   if (j.tarde) return {dot: 'late', txt: 'Tarde', irr, fix, tip: 'Tarde: no se entregó una versión legal a tiempo, pero ahora es válido.'};
   if (fix) return {dot: 'fix', txt: 'Corregido', irr, fix, tip: 'Corregido: entregado a tiempo y válido, pero un administrador lo modificó después.'};
-  if (irr) return {dot: 'warn', txt: 'Irregular', irr, fix, tip: 'Irregular: entregado a tiempo y válido, pero con cosas sin definir que Showdown completará al importarlo.'};
+  if (irr) return {dot: 'warn', txt: 'Irregular', irr, fix, tip: 'Irregular: el equipo es legal, pero tiene parámetros sin definir que un administrador revisará.'};
   return {dot: 'ok', txt: 'Legal', fix, tip: 'Legal: entregado a tiempo, válido y sin cambios.'};
 }
 const conTip = (txt, tip) => `<span class="tipd" ${tipAttr(tip)}>${txt}</span>`;
@@ -200,7 +200,7 @@ async function showTeam(data) {
     <div class="top">
       <div>${data.t ? `<h1>${esc(data.t)}${data.nv ? ` <span class="nover" ${tipAttr(NOVER)}>[No verificado]</span>` : ''}</h1>` : ''}${data.s ? `<p>${esc(data.s)}${data.e ? ` <span class="dot inl ${data.e.dot}" ${tipAttr(data.e.tip)}></span>` : ''}</p>` : ''}
         ${data.e && data.e.dot === 'bad' ? '<p class="aviso rej">Rechazado: este equipo no es legal. Lo que no es legal está marcado con 🚫; pasa el cursor por encima para ver por qué.</p>' : ''}
-        ${data.e && data.e.irr ? '<p class="aviso irr">Irregular: el equipo es legal, pero tiene cosas sin definir, marcadas en amarillo con ⚠️. Showdown las completará así al importarlo.</p>' : ''}</div>
+        ${data.e && data.e.irr ? '<p class="aviso irr">Irregular: el equipo es legal, pero tiene parámetros sin definir (marcados en amarillo con ⚠️) que un administrador revisará.</p>' : ''}</div>
       <div class="acts">
         <button class="pri" id="copyText">Copiar para Showdown</button>
         <button id="copyLink">Copiar enlace</button>
